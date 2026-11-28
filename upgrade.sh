@@ -173,69 +173,6 @@ read_state() {
     printf '%s' "$value"
 }
 
-configure_frankenphp_repository() {
-    local branch=$1 code source_target keyring_target repo_url
-    local key_tmp source_tmp fingerprint previous_branch previous_code stale_source stale_key
-    local architecture
-
-    architecture="$(dpkg --print-architecture)"
-    [[ " $FRANKENPHP_ARCHITECTURES " == *" $architecture "* ]] ||
-        fail "The FrankenPHP deb repository does not support this architecture: ${architecture} (configured: ${FRANKENPHP_ARCHITECTURES// /, })."
-
-    code="${branch//./}"
-    source_target="$(frankenphp_source_path "$branch")"
-    keyring_target="$(frankenphp_keyring_path "$branch")"
-    repo_url="${FRANKENPHP_REPO_BASE}/${code}/debian"
-
-    install -d -m 0755 /etc/apt/keyrings "$(dirname "$source_target")"
-    key_tmp="$(mktemp)"
-    source_tmp="$(mktemp "${source_target}.XXXXXX")"
-    trap 'rm -f "$key_tmp" "$source_tmp"' RETURN
-
-    curl --fail --silent --show-error --location \
-        "${repo_url}/repository.key" -o "$key_tmp"
-    fingerprint="$(gpg --show-keys --with-colons "$key_tmp" |
-        awk -F: '$1 == "fpr" { gsub(/ /, "", $10); print $10; exit }')"
-    [[ -n "$fingerprint" ]] ||
-        fail "Could not read the FrankenPHP repository signing key fingerprint."
-    install -m 0644 "$key_tmp" "$keyring_target"
-
-    # Only one PHP branch may be active; otherwise apt sees conflicting
-    # frankenphp and php-zts-* candidates from several repositories.
-    previous_branch="$(read_state "$PHP_VERSION_STATE")"
-    previous_code="${previous_branch//./}"
-    if [[ -n "$previous_code" && "$previous_code" != "$code" ]]; then
-        stale_source="$(frankenphp_source_path "$previous_branch")"
-        stale_key="$(frankenphp_keyring_path "$previous_branch")"
-        if [[ -f "$stale_source" ]] && grep -Fq "$FRANKENPHP_MARKER" "$stale_source"; then
-            rm -f "$stale_source" "$stale_key"
-            info "Removed the previous repository for PHP ${previous_branch}."
-        fi
-    fi
-    for stale_source in /etc/apt/sources.list.d/static-php*.list; do
-        [[ -f "$stale_source" ]] || continue
-        [[ "$stale_source" == "$source_target" ]] && continue
-        grep -Fq "$FRANKENPHP_MARKER" "$stale_source" || continue
-        stale_key="/etc/apt/keyrings/$(basename "${stale_source%.list}").asc"
-        rm -f "$stale_source" "$stale_key"
-        info "Removed stale DFM repository: ${stale_source}"
-    done
-
-    printf '%s\n' "$FRANKENPHP_MARKER" \
-        "deb [signed-by=${keyring_target}] ${repo_url} php-zts main" > "$source_tmp"
-    chmod 0644 "$source_tmp"
-    mv "$source_tmp" "$source_target"
-
-    install -d -m 0755 "$STATE_DIR"
-    printf '%s\n' "$branch" > "$PHP_VERSION_STATE"
-
-    rm -f "$key_tmp" "$source_tmp"
-    trap - RETURN
-    printf 'FrankenPHP repository: %s php-zts main (PHP %s, key %s)\n' \
-        "$repo_url" "$branch" "$fingerprint"
-    apt-get update || warn "apt-get update failed after configuring sources; version list may be incomplete."
-}
-
 sync_management_commands() {
     [[ -x "${SCRIPT_DIR}/sync-dfm.sh" ]] ||
         fail "Management sync script not found: ${SCRIPT_DIR}/sync-dfm.sh"
@@ -428,32 +365,12 @@ else
     COMPONENT=$1
     shift
     case "$COMPONENT" in
-        frankenphp)
-            requested="${1:-}"
-            if (($# > 0)); then
-                shift
-            fi
-            (($# == 0)) || { usage >&2; exit 2; }
-            ;;
-        php)
-            requested="${1:-}"
-            if (($# > 0)); then
-                shift
-            fi
-            (($# == 0)) || { usage >&2; exit 2; }
-            ;;
-        mysql)
-            requested="${1:-}"
-            if (($# > 0)); then
-                shift
-            fi
-            (($# == 0)) || { usage >&2; exit 2; }
-            ;;
-        *)
-            usage >&2
-            exit 2
-            ;;
+        frankenphp|php|mysql) ;;
+        *) usage >&2; exit 2 ;;
     esac
+    requested="${1:-}"
+    (($# == 0)) || shift
+    (($# == 0)) || { usage >&2; exit 2; }
 fi
 
 if [[ -z "$requested" ]] && { ((AUTO_CONFIRM)) || [[ ! -t 0 ]]; }; then

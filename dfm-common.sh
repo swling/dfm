@@ -44,6 +44,81 @@ frankenphp_keyring_path() {
     printf '/etc/apt/keyrings/static-php%s.asc' "${1//./}"
 }
 
+# Configure the single FrankenPHP APT repository for a PHP branch.
+# Usage: configure_frankenphp_repository <branch> [backup_unrelated] [label]
+# backup_unrelated=1 backs up an existing source file not managed by DFM.
+configure_frankenphp_repository() {
+    local branch=$1 backup_unrelated=${2:-0} label=${3:-FrankenPHP repository}
+    local code="${branch//./}" architecture key_tmp source_tmp fingerprint
+    local source_target keyring_target repo_url stale_source stale_key
+    local previous_branch= previous_code= state_path="${STATE_DIR}/php-version"
+
+    [[ "$code" =~ ^[0-9]+$ ]] || fail "No PHP repository code was selected."
+    architecture="$(dpkg --print-architecture)"
+    [[ " $FRANKENPHP_ARCHITECTURES " == *" $architecture "* ]] ||
+        fail "The FrankenPHP deb repository does not support this architecture: ${architecture} (configured: ${FRANKENPHP_ARCHITECTURES// /, })."
+
+    source_target="$(frankenphp_source_path "$code")"
+    keyring_target="$(frankenphp_keyring_path "$code")"
+    repo_url="${FRANKENPHP_REPO_BASE}/${code}/debian"
+
+    if [[ "$backup_unrelated" -eq 1 && -e "$source_target" ]] &&
+       ! grep -Fq "$FRANKENPHP_MARKER" "$source_target"; then
+        cp -p -- "$source_target" "${source_target}.dfm.orig" 2>/dev/null || true
+        warn "Existing APT source ${source_target} is unrelated to DFM; backed up and overwritten."
+    fi
+
+    install -d -m 0755 /etc/apt/keyrings "$(dirname "$source_target")"
+    key_tmp="$(mktemp)"
+    source_tmp="$(mktemp "${source_target}.XXXXXX")"
+    trap 'rm -f "$key_tmp" "$source_tmp"' RETURN
+
+    curl --fail --silent --show-error --location \
+        "${repo_url}/repository.key" -o "$key_tmp"
+    fingerprint="$(gpg --show-keys --with-colons "$key_tmp" |
+        awk -F: '$1 == "fpr" { gsub(/ /, "", $10); print $10; exit }')"
+    [[ -n "$fingerprint" ]] ||
+        fail "Could not read the FrankenPHP repository signing key fingerprint."
+    install -m 0644 "$key_tmp" "$keyring_target"
+
+    # Only one PHP branch can be active: older DFM-managed repositories would
+    # otherwise offer conflicting FrankenPHP and php-zts-* candidates.
+    if [[ -r "$state_path" ]]; then
+        IFS= read -r previous_branch < "$state_path" || true
+    fi
+    previous_code="${previous_branch//./}"
+    if [[ -n "$previous_code" && "$previous_code" != "$code" ]]; then
+        stale_source="$(frankenphp_source_path "$previous_code")"
+        stale_key="$(frankenphp_keyring_path "$previous_code")"
+        if [[ -f "$stale_source" ]] && grep -Fq "$FRANKENPHP_MARKER" "$stale_source"; then
+            rm -f "$stale_source" "$stale_key"
+            info "Removed the previous FrankenPHP repository for PHP ${previous_branch}."
+        fi
+    fi
+    for stale_source in /etc/apt/sources.list.d/static-php*.list; do
+        [[ -f "$stale_source" ]] || continue
+        [[ "$stale_source" == "$source_target" ]] && continue
+        grep -Fq "$FRANKENPHP_MARKER" "$stale_source" || continue
+        stale_key="/etc/apt/keyrings/$(basename "${stale_source%.list}").asc"
+        rm -f "$stale_source" "$stale_key"
+        info "Removed stale DFM repository: ${stale_source}"
+    done
+
+    printf '%s\n' "$FRANKENPHP_MARKER" \
+        "deb [signed-by=${keyring_target}] ${repo_url} php-zts main" > "$source_tmp"
+    chmod 0644 "$source_tmp"
+    mv "$source_tmp" "$source_target"
+
+    install -d -m 0755 "$STATE_DIR"
+    printf '%s\n' "$branch" > "$state_path"
+
+    rm -f "$key_tmp" "$source_tmp"
+    trap - RETURN
+    printf '%s: %s php-zts main (PHP %s, key %s)\n' \
+        "$label" "$repo_url" "$branch" "$fingerprint"
+    apt-get update || warn "apt-get update failed after configuring sources; version list may be incomplete."
+}
+
 # Download the Oracle MySQL signing key, verify its fingerprint and install it
 # as a dearmored keyring. Used by install.sh and by the MySQL upgrade path so
 # an expiring key can be refreshed without changing the trusted fingerprint.

@@ -4,10 +4,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "${SCRIPT_DIR}/dfm-common.sh"
-MYSQL_COMPONENTS=
 MYSQL_COMPONENT=
-MYSQL_CODENAME=
-MYSQL_ARCHITECTURE=
 SYSTEM_CONFIG=/etc/dfm.conf
 
 # Installations always take configuration from the source tree.
@@ -27,7 +24,6 @@ ACME_EMAIL_PROMPTED=0
 FRANKENPHP_SITE_DIR="${FRANKENPHP_CONFIG_DIR}/Caddyfile.d"
 FRANKENPHP_CACHE_CONF="${FRANKENPHP_CONFIG_DIR}/cache-static.caddyfile"
 FRANKENPHP_DROPIN=/etc/systemd/system/frankenphp.service.d/10-dfm.conf
-PHP_REPO_CODE=
 CLEAR_MYSQL_DATA=0
 
 usage() {
@@ -174,7 +170,6 @@ select_php_version() {
     else
         fail "Invalid PHP branch selection: ${choice}"
     fi
-    PHP_REPO_CODE="${PHP_VERSION//./}"
 }
 
 caddyfile_will_be_regenerated() {
@@ -215,10 +210,10 @@ prompt_acme_email() {
 }
 
 discover_mysql_components() {
-    local components
+    local codename=$1 components
     components="$(
         curl --fail --silent --show-error --location \
-            "${MYSQL_REPO_URL}/dists/${MYSQL_CODENAME}/Release" |
+            "${MYSQL_REPO_URL}/dists/${codename}/Release" |
             awk -F': *' '$1 == "Components" { print $2; exit }' |
             tr ' ' '\n' |
             awk '
@@ -231,12 +226,12 @@ discover_mysql_components() {
             paste -sd' ' -
     )"
     [[ -n "$components" ]] ||
-        fail "Could not discover MySQL server components from ${MYSQL_REPO_URL} for ${MYSQL_CODENAME}."
+        fail "Could not discover MySQL server components from ${MYSQL_REPO_URL} for ${codename}."
     printf '%s' "$components"
 }
 
 write_mysql_source() {
-    local components=$1 source_tmp orig
+    local components=$1 codename=$2 architecture=$3 source_tmp orig
     install -d -m 0755 "$(dirname "$MYSQL_SOURCE")"
     orig="${MYSQL_SOURCE}.dfm.orig"
     if [[ -e "$MYSQL_SOURCE" && ! -e "$orig" ]] &&
@@ -246,104 +241,38 @@ write_mysql_source() {
     fi
     source_tmp="$(mktemp "${MYSQL_SOURCE}.XXXXXX")"
     printf 'deb [arch=%s signed-by=%s] %s/ %s %s\n' \
-        "$MYSQL_ARCHITECTURE" "$MYSQL_KEYRING" "$MYSQL_REPO_URL" \
-        "$MYSQL_CODENAME" "$components" > "$source_tmp"
+        "$architecture" "$MYSQL_KEYRING" "$MYSQL_REPO_URL" \
+        "$codename" "$components" > "$source_tmp"
     chmod 0644 "$source_tmp"
     mv "$source_tmp" "$MYSQL_SOURCE"
 }
 
 install_mysql_repository() {
-    MYSQL_CODENAME="$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-}")"
-    MYSQL_ARCHITECTURE="$(dpkg --print-architecture)"
-    [[ " $MYSQL_ARCHITECTURES " == *" $MYSQL_ARCHITECTURE "* ]] ||
-        fail "Oracle MySQL's Debian ${MYSQL_CODENAME} APT repository does not support this architecture: ${MYSQL_ARCHITECTURE} (configured: ${MYSQL_ARCHITECTURES// /, })."
-    [[ -n "$MYSQL_CODENAME" ]] || fail "Could not determine Debian release codename."
+    local codename architecture components
+    codename="$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-}")"
+    architecture="$(dpkg --print-architecture)"
+    [[ " $MYSQL_ARCHITECTURES " == *" $architecture "* ]] ||
+        fail "Oracle MySQL's Debian ${codename} APT repository does not support this architecture: ${architecture} (configured: ${MYSQL_ARCHITECTURES// /, })."
+    [[ -n "$codename" ]] || fail "Could not determine Debian release codename."
 
     # Keep every server component enabled during discovery so the version menu
     # can offer all MySQL series the repository currently publishes.
-    MYSQL_COMPONENTS="$(discover_mysql_components)"
+    components="$(discover_mysql_components "$codename")"
     install_mysql_keyring
-    write_mysql_source "$MYSQL_COMPONENTS"
-    printf 'Discovered MySQL components: %s\n' "$MYSQL_COMPONENTS"
+    write_mysql_source "$components" "$codename" "$architecture"
+    printf 'Discovered MySQL components: %s\n' "$components"
 }
 
 finalize_mysql_repository() {
+    local codename architecture
     [[ -n "$MYSQL_COMPONENT" ]] ||
         fail "No MySQL component was selected; refusing to configure the APT source."
+    codename="$(. /etc/os-release && printf '%s' "${VERSION_CODENAME:-}")"
+    architecture="$(dpkg --print-architecture)"
     # A single component avoids mixing mysql-common / libmysqlclient versions
     # from different series while resolving the pinned mysql-server version.
-    write_mysql_source "$MYSQL_COMPONENT"
+    write_mysql_source "$MYSQL_COMPONENT" "$codename" "$architecture"
     apt-get update
-}
-
-install_frankenphp_repository() {
-    local architecture key_tmp source_tmp source_target keyring_target fingerprint repo_url stale_source stale_key previous_branch previous_code
-
-    architecture="$(dpkg --print-architecture)"
-    [[ " $FRANKENPHP_ARCHITECTURES " == *" $architecture "* ]] ||
-        fail "The FrankenPHP deb repository does not support this architecture: ${architecture} (configured: ${FRANKENPHP_ARCHITECTURES// /, })."
-    [[ "$PHP_REPO_CODE" =~ ^[0-9]+$ ]] || fail "No PHP repository code was selected."
-
-    source_target="$(frankenphp_source_path "$PHP_REPO_CODE")"
-    keyring_target="$(frankenphp_keyring_path "$PHP_REPO_CODE")"
-    repo_url="${FRANKENPHP_REPO_BASE}/${PHP_REPO_CODE}/debian"
-
-    if [[ -e "$source_target" ]] &&
-       ! grep -Fq "$FRANKENPHP_MARKER" "$source_target"; then
-        cp -p -- "$source_target" "${source_target}.dfm.orig" 2>/dev/null || true
-        warn "Existing APT source ${source_target} is unrelated to DFM; backed up and overwritten."
-    fi
-
-    install -d -m 0755 /etc/apt/keyrings "$(dirname "$source_target")"
-    key_tmp="$(mktemp)"
-    source_tmp="$(mktemp "${source_target}.XXXXXX")"
-    trap 'rm -f "$key_tmp" "$source_tmp"' RETURN
-
-    curl --fail --silent --show-error --location \
-        "${repo_url}/repository.key" -o "$key_tmp"
-    fingerprint="$(gpg --show-keys --with-colons "$key_tmp" |
-        awk -F: '$1 == "fpr" { gsub(/ /, "", $10); print $10; exit }')"
-    [[ -n "$fingerprint" ]] ||
-        fail "Could not read the FrankenPHP repository signing key fingerprint."
-    install -m 0644 "$key_tmp" "$keyring_target"
-
-    # Only one PHP branch can be active: older DFM-managed repositories would
-    # otherwise offer conflicting FrankenPHP and php-zts-* candidates.
-    previous_branch=
-    if [[ -r "${STATE_DIR}/php-version" ]]; then
-        IFS= read -r previous_branch < "${STATE_DIR}/php-version" || true
-    fi
-    previous_code="${previous_branch//./}"
-    if [[ -n "$previous_code" && "$previous_code" != "$PHP_REPO_CODE" ]]; then
-        stale_source="$(frankenphp_source_path "$previous_code")"
-        stale_key="$(frankenphp_keyring_path "$previous_code")"
-        if [[ -f "$stale_source" ]] && grep -Fq "$FRANKENPHP_MARKER" "$stale_source"; then
-            rm -f "$stale_source" "$stale_key"
-            info "Removed the previous FrankenPHP repository for PHP ${previous_branch}."
-        fi
-    fi
-    for stale_source in /etc/apt/sources.list.d/static-php*.list; do
-        [[ -f "$stale_source" ]] || continue
-        [[ "$stale_source" == "$source_target" ]] && continue
-        grep -Fq "$FRANKENPHP_MARKER" "$stale_source" || continue
-        stale_key="/etc/apt/keyrings/$(basename "${stale_source%.list}").asc"
-        rm -f "$stale_source" "$stale_key"
-        info "Removed stale DFM repository: ${stale_source}"
-    done
-
-    printf '%s\n' "$FRANKENPHP_MARKER" \
-        "deb [signed-by=${keyring_target}] ${repo_url} php-zts main" > "$source_tmp"
-    chmod 0644 "$source_tmp"
-    mv "$source_tmp" "$source_target"
-
-    install -d -m 0755 "$STATE_DIR"
-    printf '%s\n' "$PHP_VERSION" > "${STATE_DIR}/php-version"
-
-    rm -f "$key_tmp" "$source_tmp"
-    trap - RETURN
-    printf 'FrankenPHP APT source configured: %s php-zts main (PHP %s, key %s)\n' \
-        "$repo_url" "$PHP_VERSION" "$fingerprint"
-    apt-get update || warn "apt-get update failed after configuring sources; version list may be incomplete."
 }
 
 parse_arguments() {
@@ -459,7 +388,7 @@ confirm_install_options() {
 
 finalize_package_sources() {
     finalize_mysql_repository
-    install_frankenphp_repository
+    configure_frankenphp_repository "$PHP_VERSION" 1 'FrankenPHP APT source configured'
 }
 
 install_packages() {
