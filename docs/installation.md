@@ -40,11 +40,12 @@ Oracle MySQL 仅 amd64、FrankenPHP 为 amd64 与 arm64，
 
   1. 安装器从探测起点向上逐个探测仓库，列出所有可访问的 PHP 分支；
      连续多次未命中后停止，新发布的分支会自动进入菜单。
-  2. 最高可用分支为默认；dfm.conf 中的 PHP_VERSION 可改默认值，
-     值不可用时警告并回退到最高可用分支。
+  2. 最高可用分支为默认；安装时可在菜单中选择其他分支。
   3. MySQL 列出仓库中全部 8.x 版本并标注 LTS / 创新版，默认选版本最高的 LTS。
-  4. MYSQL_VERSION 若已设置，必须是菜单中的确切值，否则报错退出。
-  5. 无交互终端时按各自默认值安装。
+  4. 无交互终端时按各自默认值安装；邮箱仅在首次生成主配置时询问。
+  5. 首次生成 Caddyfile 时询问 ACME 账户邮箱，可留空使用 Caddy 默认账户行为；
+     它只是 CA 的账户联系方式，不保证收到证书到期提醒。已有主配置会保留，
+     重装时不再询问或改写邮箱。
   6. 确认后先把 MySQL 源收敛到所选版本对应的单个组件，再写入 FrankenPHP 源。
 
   FrankenPHP 不按 apt 版本号做菜单：仓库按 PHP 分支隔离，apt 安装该仓库的
@@ -54,7 +55,7 @@ Oracle MySQL 仅 amd64、FrankenPHP 为 amd64 与 arm64，
 
   1. 校验平台与已有数据，必要时确认清空 MYSQL_DATA_DIR。
   2. 安装基础依赖，写入 Oracle MySQL 源并发现组件。
-  3. 选择 PHP 分支与 MySQL 版本，确认后写入两个最终 APT 源。
+  3. 选择 PHP 分支与 MySQL 版本，必要时输入 ACME 邮箱，确认后写入两个最终 APT 源。
   4. 安装 frankenphp、php-zts 基础扩展与指定版本的 mysql-server。
   5. 迁移 MySQL 数据目录（若使用自定义目录），处理 AppArmor 规则与软链。
   6. 创建 www 用户/组，并把 frankenphp 服务用户加入 www 组。

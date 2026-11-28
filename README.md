@@ -26,8 +26,8 @@ MySQL 的安装、数据目录迁移和选版逻辑保持不变。
 
 ## 从零开始的完整流程
 
-  1. 在源码目录的 dfm.conf 中设置网站根目录、MySQL 数据目录、PHP 分支、ACME 邮箱；安装会覆盖 /etc/dfm.conf。
-  2. 以 root 运行 ./install.sh，按提示选择 PHP 分支与 MySQL 版本。
+  1. 在源码目录的 dfm.conf 中设置网站根目录、MySQL 数据目录等路径参数；安装会覆盖 /etc/dfm.conf。
+  2. 以 root 运行 ./install.sh，按提示选择 PHP 分支与 MySQL 版本；首次安装时可按提示填写 ACME 账户邮箱。
   3. 用 dfm status 检查 frankenphp 与 mysql 均为 active。
   4. 用 dfm vhost add 创建站点，默认启用 HTTPS，询问时选 n 可创建仅 HTTP 站点；也可直接用 dfm vhost add-http。域名解析到本机后 Caddy 自动签发证书。后期要为某个域名申请证书时，手工去掉该地址的 http:// 前缀，再用 dfm vhost cert 触发签发并列出已签发证书。站点按 <域名>.caddyfile 管理；多个域名共用网站目录时手工写进同一文件，list 列文件名，del 删整个文件。
   5. 按需用 dfm addons install <扩展> 安装 php-zts 扩展。
@@ -82,7 +82,7 @@ MySQL 的安装、数据目录迁移和选版逻辑保持不变。
   FrankenPHP 与 Caddy 配置
 
   - /etc/frankenphp 与 Caddyfile.d 目录按 0755 创建。
-  - /etc/frankenphp/Caddyfile：仅首次安装按 conf/Caddyfile 生成并写入 ACME_EMAIL，同时创建标记 /etc/dfm/caddyfile.installed；之后重装一律保留。
+  - /etc/frankenphp/Caddyfile：仅首次安装按 conf/Caddyfile 生成并写入安装时输入的 ACME 账户邮箱，同时创建标记 /etc/dfm/caddyfile.installed；之后重装一律保留，不再询问或改写邮箱。它只是 CA 的账户联系方式，不能依赖它收到证书到期提醒。
   - /etc/frankenphp/logging.caddyfile：与主配置同时首次部署，之后重装保留；主配置 import 引入。
   - /etc/frankenphp/Caddyfile.d/default.caddyfile：缺失时按 conf/default-site.caddyfile 生成 HTTP 默认站点。
   - /etc/frankenphp/cache-static.caddyfile：缺失时按模板复制。

@@ -6,9 +6,6 @@
     DEFAULT_WEB_ROOT="/home/wwwroot/default"
     FRANKENPHP_LOG_DIR="/var/log/frankenphp"
     MYSQL_DATA_DIR="/var/lib/mysql"
-    PHP_VERSION=""
-    MYSQL_VERSION=""
-    ACME_EMAIL=""
     PHP_BRANCH_PROBE_TIMEOUT=20
     MYSQL_MIN_MAJOR_VERSION=8
     MIN_DEBIAN_MAJOR=13
@@ -46,9 +43,14 @@ MYSQL_DATA_DIR 只在安装阶段生效：仅当源码 dfm.conf 中该值不是 
   DEFAULT_WEB_ROOT    未匹配域名时默认站点的根目录。
   FRANKENPHP_LOG_DIR  访问日志、caddy.log 与 php-error.log 的输出目录。
   MYSQL_DATA_DIR      MySQL 数据目录，可用于独立磁盘；逻辑与 LNMP 版本一致。
-  PHP_VERSION         留空则交互选择；填写时必须是探测到的可用分支之一。
-  MYSQL_VERSION       留空则交互选择；填写时必须是菜单中的确切版本字符串。
-  ACME_EMAIL          可选，写进 Caddyfile 全局 email 指令，用于 ACME 通知。
+
+PHP 分支、MySQL 版本和 ACME 账户邮箱不在配置文件中设置，由 install.sh 在
+安装时交互选择或询问；无交互终端时前两项使用菜单默认值。邮箱仅在首次生成
+Caddyfile 时询问，无交互终端或已有主配置时不写入新值。
+
+该邮箱只是 ACME 账户联系方式，不保证收到证书到期提醒。Let's Encrypt 已于
+2025-06-04 停止临期证书提醒邮件，并删除了 ACME 账户里关联的邮箱；需要到期
+告警时请另做证书监控。
 
   PHP_BRANCH_PROBE_TIMEOUT  单个分支仓库探测的超时秒数。
   MYSQL_MIN_MAJOR_VERSION   仓库中接受的最低 MySQL 主版本号。
@@ -62,7 +64,7 @@ MYSQL_DATA_DIR 只在安装阶段生效：仅当源码 dfm.conf 中该值不是 
   FRANKENPHP_STOP_POLL_INTERVAL  每轮轮询的间隔秒数。
 
 所有路径必须是绝对路径，且只包含字母、数字、点、下划线、斜杠和连字符，
-不能包含 .. 段。ACME_EMAIL 必须是合法邮箱格式，否则安装器报错退出。
+不能包含 .. 段。安装时输入的 ACME 邮箱必须是合法格式，否则安装器会提示重填。
 
 ## 探测与平台参数
 
@@ -75,12 +77,14 @@ MYSQL_DATA_DIR 只在安装阶段生效：仅当源码 dfm.conf 中该值不是 
   修改源码 dfm.conf 后需要重新安装才会写入 /etc/dfm.conf；
   upgrade.sh 优先读 /etc/dfm.conf，缺失时回退源码目录的 dfm.conf。
 
-## 版本变量规则
+## 版本选择规则
 
-  - PHP：分支从 FrankenPHP deb 仓库自动探测，最高可用分支为默认。
-    配置值不在探测结果中时警告并回退，避免旧版本导致无法重装。
-    安装器把分支记录在 /etc/dfm/php-version。
-  - MySQL：版本来自 Oracle 仓库，涉及数据兼容性；配置值不在菜单中时报错退出。
+  - PHP：分支从 FrankenPHP deb 仓库自动探测，最高可用分支为默认，安装时
+    交互选择；无交互终端时采用默认值。安装器把分支记录在 /etc/dfm/php-version。
+  - MySQL：版本来自 Oracle 仓库，涉及数据兼容性；安装时交互选择，默认选
+    版本最高的 LTS；无交互终端时采用默认值。
+  - ACME 账户邮箱：仅在首次生成 Caddyfile 时询问，可留空使用 Caddy 默认账户行为。
+    已有主配置会保留，重装时不再询问或改写邮箱；不能依赖它做到期告警。
   - FrankenPHP：不配置版本号，跟随所选分支仓库的 apt 候选版本；实际版本写入
     /etc/dfm/frankenphp-version，可用 apt upgrade frankenphp 升级。
 
@@ -98,7 +102,7 @@ MYSQL_DATA_DIR 只在安装阶段生效：仅当源码 dfm.conf 中该值不是 
 
   主配置         仅在首次安装时按 conf/Caddyfile 覆盖 /etc/frankenphp/Caddyfile，
                  并创建标记 /etc/dfm/caddyfile.installed。之后重装一律保留已有主配置，
-                 不更新模板也不更新 ACME_EMAIL，你在文件里的修改不会被覆盖。
+                 不更新模板，也不重新询问或写入 ACME 邮箱，你在文件里的修改不会被覆盖。
                  标记存在但主配置缺失时会重新生成。要恢复模板，
                  删除主配置和标记后再安装；只删标记、保留主配置则同样会按模板覆盖。
                  全局块包含 frankenphp、可选 email 与固定证书存储路径，
@@ -109,8 +113,9 @@ MYSQL_DATA_DIR 只在安装阶段生效：仅当源码 dfm.conf 中该值不是 
                  示例仅供参考，需按内存与业务调整后再启用。
   ACME 测试      模板 conf/Caddyfile 注释了 acme_ca 行，指向 Let's Encrypt staging：
                  https://letsencrypt.org/docs/staging-environment/
-                 每次安装都会用该模板覆盖 /etc/frankenphp/Caddyfile，
-                 需调整全局块时请改源码模板后重新安装。开发调试时取消注释 acme_ca 行；
+                 首次安装用该模板生成 /etc/frankenphp/Caddyfile，之后重装保留；
+                 需调整全局块时请改源码模板，删除主配置与标记后再安装。
+                 开发调试时取消注释 acme_ca 行；
                  staging 证书不被浏览器信任、
                  ACME 账户独立、限流宽松（同组域名每周 30000 张）。
                  正式签发前必须重新注释，否则拿到的是不受信任的证书。

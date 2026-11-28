@@ -18,9 +18,12 @@ WEB_ROOT="${WEB_ROOT:-/home/wwwroot}"
 DEFAULT_WEB_ROOT="${DEFAULT_WEB_ROOT:-${WEB_ROOT}/default}"
 FRANKENPHP_LOG_DIR="${FRANKENPHP_LOG_DIR:-/var/log/frankenphp}"
 MYSQL_DATA_DIR="${MYSQL_DATA_DIR:-/var/lib/mysql}"
-PHP_VERSION="${PHP_VERSION:-}"
-MYSQL_VERSION="${MYSQL_VERSION:-}"
-ACME_EMAIL="${ACME_EMAIL:-}"
+
+# Install-time choices; intentionally not read from dfm.conf.
+PHP_VERSION=
+MYSQL_VERSION=
+ACME_EMAIL=
+ACME_EMAIL_PROMPTED=0
 FRANKENPHP_SITE_DIR="${FRANKENPHP_CONFIG_DIR}/Caddyfile.d"
 FRANKENPHP_CACHE_CONF="${FRANKENPHP_CONFIG_DIR}/cache-static.caddyfile"
 FRANKENPHP_CADDY_DATA=/var/lib/frankenphp/caddy
@@ -37,8 +40,10 @@ Install the DFM Debian profile on Debian ${MIN_DEBIAN_MAJOR} or later:
               (PHP branches discovered from the repository, highest is default)
   MySQL:      Oracle MySQL APT repository (server components discovered dynamically)
 
-There is no nginx, PHP-FPM or acme.sh. Caddy's automatic HTTPS obtains and
-renews certificates for domain site blocks, so no separate TLS client is used.
+The installer asks for the PHP branch, MySQL version and an optional ACME
+contact email. There is no nginx, PHP-FPM or acme.sh. Caddy's automatic HTTPS
+obtains and renews certificates for domain site blocks, so no separate TLS
+client is used.
 EOF
 }
 
@@ -101,17 +106,6 @@ select_mysql_version() {
     done
     (( default_index >= 0 )) || default_index=$((${#versions[@]} - 1))
 
-    if [[ -n "$MYSQL_VERSION" ]]; then
-        for index in "${!versions[@]}"; do
-            if [[ "${versions[index]}" == "$MYSQL_VERSION" ]]; then
-                default_index=$index
-                break
-            fi
-        done
-        [[ "${versions[default_index]}" == "$MYSQL_VERSION" ]] ||
-            fail "MySQL version ${MYSQL_VERSION} is not available from the Oracle APT repository."
-    fi
-
     printf '\nAvailable MySQL versions:\n'
     for index in "${!versions[@]}"; do
         marker=
@@ -159,16 +153,6 @@ select_php_version() {
     detect_php_branches
     available_branches=("${PHP_BRANCHES[@]}")
     default_index=$((${#available_branches[@]} - 1))
-    if [[ -n "$PHP_VERSION" ]]; then
-        for index in "${!available_branches[@]}"; do
-            if [[ "${available_branches[index]}" == "$PHP_VERSION" ]]; then
-                default_index=$index
-                break
-            fi
-        done
-        [[ "${available_branches[default_index]}" == "$PHP_VERSION" ]] ||
-            warn "Configured PHP ${PHP_VERSION} is not available; using ${available_branches[default_index]}."
-    fi
 
     printf '\nAvailable PHP branches (FrankenPHP deb repository):\n'
     for index in "${!available_branches[@]}"; do
@@ -192,6 +176,43 @@ select_php_version() {
         fail "Invalid PHP branch selection: ${choice}"
     fi
     PHP_REPO_CODE="${PHP_VERSION//./}"
+}
+
+caddyfile_will_be_regenerated() {
+    local caddyfile="${FRANKENPHP_CONFIG_DIR}/Caddyfile"
+    local marker="${STATE_DIR}/caddyfile.installed"
+    [[ -e "$marker" && ( -e "$caddyfile" || -L "$caddyfile" ) ]] && return 1
+    return 0
+}
+
+prompt_acme_email() {
+    local email
+
+    ACME_EMAIL=
+    ACME_EMAIL_PROMPTED=0
+    if ! caddyfile_will_be_regenerated; then
+        info "Existing Caddyfile will be kept; ACME email is unchanged."
+        return 0
+    fi
+    if [[ ! -t 0 ]]; then
+        info "Non-interactive install; leaving ACME email unset."
+        return 0
+    fi
+
+    printf '\nAn email address can be used as the ACME account contact.\n'
+    while true; do
+        read -r -p "ACME account contact email (leave empty for Caddy default): " email
+        if [[ -z "$email" ]]; then
+            ACME_EMAIL_PROMPTED=1
+            return 0
+        fi
+        if [[ "$email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+            ACME_EMAIL="$email"
+            ACME_EMAIL_PROMPTED=1
+            return 0
+        fi
+        warn "Enter a valid email address, or leave it empty."
+    done
 }
 
 discover_mysql_components() {
@@ -393,11 +414,6 @@ validate_configuration_and_existing_data() {
     [[ "$MYSQL_DATA_DIR" != / ]] || fail "MYSQL_DATA_DIR must not be the filesystem root."
     [[ "$MYSQL_DATA_DIR" != /var/lib/mysql/* && /var/lib/mysql != "$MYSQL_DATA_DIR"/* ]] ||
         fail "MYSQL_DATA_DIR must not be nested inside or above /var/lib/mysql."
-    if [[ -n "$ACME_EMAIL" ]]; then
-        [[ "$ACME_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] ||
-            fail "ACME_EMAIL must be a valid email address."
-    fi
-
     local mariadb_status mysql_community_status
     mariadb_status="$(dpkg-query -W -f='${db:Status-Status}' mariadb-server 2>/dev/null || true)"
     mysql_community_status="$(dpkg-query -W -f='${db:Status-Status}' mysql-community-server 2>/dev/null || true)"
@@ -420,15 +436,21 @@ prepare_package_sources() {
     apt-get update || warn "apt-get update failed after configuring MySQL sources; version list may be incomplete."
 }
 
-select_install_versions() {
+collect_install_options() {
     select_php_version
     select_mysql_version
+    prompt_acme_email
 }
 
-confirm_install_versions() {
+confirm_install_options() {
+    local answer
+
     printf '\nSelected versions:\n'
     printf 'PHP branch:    %s\nMySQL version: %s\n' "$PHP_VERSION" "$MYSQL_VERSION"
-    # Non-interactive runs cannot confirm; the version selectors already fell back to defaults.
+    if (( ACME_EMAIL_PROMPTED )); then
+        printf 'ACME email:    %s\n' "${ACME_EMAIL:-Caddy default}"
+    fi
+    # Non-interactive runs cannot confirm; the selectors already fell back to defaults.
     [[ -t 0 ]] || return 0
     if ! read -r -p "Press Enter to start installation, or Ctrl+C to abort: " answer; then
         fail "Installation aborted; no packages were installed."
@@ -555,8 +577,7 @@ EOF
 
     caddyfile="${FRANKENPHP_CONFIG_DIR}/Caddyfile"
     caddyfile_installed="${STATE_DIR}/caddyfile.installed"
-    if [[ -e "$caddyfile_installed" &&
-          ( -e "$caddyfile" || -L "$caddyfile" ) ]]; then
+    if ! caddyfile_will_be_regenerated; then
         info "Keeping existing Caddyfile: ${caddyfile}"
     else
         email_line=
@@ -630,8 +651,8 @@ main() {
     validate_platform
     validate_configuration_and_existing_data
     prepare_package_sources
-    select_install_versions
-    confirm_install_versions
+    collect_install_options
+    confirm_install_options
     finalize_package_sources
     install_packages
     clear_mysql_data_if_confirmed
