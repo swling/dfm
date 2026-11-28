@@ -16,26 +16,24 @@ fi
 SITE_DIR="${FRANKENPHP_CONFIG_DIR}/Caddyfile.d"
 CADDYFILE="${FRANKENPHP_CONFIG_DIR}/Caddyfile"
 WEB_ROOT="${WEB_ROOT:-/home/wwwroot}"
-DEFAULT_WEB_ROOT="${DEFAULT_WEB_ROOT:-${WEB_ROOT}/default}"
 FRANKENPHP_LOG_DIR="${FRANKENPHP_LOG_DIR:-/var/log/frankenphp}"
-CADDY_DATA_DIR="${CADDY_DATA_DIR:-/var/lib/frankenphp/caddy}"
 CERT_WAIT_TIMEOUT=60
 CERT_POLL_INTERVAL=2
 
 usage() {
     cat <<'EOF'
 Usage:
-  dfm {start|stop|restart|reload|kill|status}
-  dfm {frankenphp|fp|mysql|db|mariadb} {start|stop|restart|reload|kill|status}
+  dfm {start|stop|restart|reload|status}
+  dfm {frankenphp|fp|mysql|db} {start|stop|restart|reload|status}
   dfm vhost {add|add-http|list|del [domain]|cert}
   dfm addons {install|uninstall} <addon>
 
 HTTPS certificates are handled automatically by Caddy for domain site blocks.
 "dfm vhost add" enables HTTPS by default and can choose HTTP-only when asked.
 "dfm vhost add-http" creates an HTTP-only site without asking again.
-"dfm vhost cert" reloads FrankenPHP and lists all issued certificates;
-it never edits site configs.
-Enable HTTPS by removing the http:// prefix from the site address manually.
+"dfm vhost cert" reloads FrankenPHP to trigger certificate issuance for sites
+whose addresses no longer have the http:// prefix, then lists issued certificates.
+It never edits site configs.
 Sites are one file per domain; bind extra domains by editing the file directly.
 EOF
 }
@@ -60,7 +58,7 @@ check_certificate() {
     printf 'Waiting up to %ss for certificate (polling every %ss)...\n' \
         "$CERT_WAIT_TIMEOUT" "$CERT_POLL_INTERVAL"
     while :; do
-        cert="$(find "$CADDY_DATA_DIR/certificates" -type f -name "${domain}.crt" -print -quit 2>/dev/null || true)"
+        cert="$(find "$DFM_CADDY_DATA_DIR/certificates" -type f -name "${domain}.crt" -print -quit 2>/dev/null || true)"
         [[ -n "$cert" ]] && break
         ((elapsed >= CERT_WAIT_TIMEOUT)) && break
         sleep "$CERT_POLL_INTERVAL"
@@ -117,11 +115,10 @@ reload_frankenphp() {
 
 service_action() {
     local action=$1 service=$2
-    [[ "$action" != kill ]] || action=stop
     local unit label state verb completed
     case "$service" in
         frankenphp) unit=frankenphp; label=FrankenPHP ;;
-        mysql|mariadb) unit=mysql; label=MySQL ;;
+        mysql) unit=mysql; label=MySQL ;;
         *) fail "Unknown service: $service" ;;
     esac
     if [[ "$action" == status ]]; then
@@ -321,15 +318,15 @@ request_certificate() {
             [[ -n "$expiry" ]] && printf '  Expiry: %s\n' "$expiry"
         fi
         found=1
-    done < <(find "$CADDY_DATA_DIR/certificates" -type f -name '*.crt' -print 2>/dev/null | sort)
-    (( found )) || printf '  none found in %s\n' "$CADDY_DATA_DIR/certificates"
+    done < <(find "$DFM_CADDY_DATA_DIR/certificates" -type f -name '*.crt' -print 2>/dev/null | sort)
+    (( found )) || printf '  none found in %s\n' "$DFM_CADDY_DATA_DIR/certificates"
 }
 
 addons_usage() {
     cat <<'EOF'
 Usage:
   dfm addons
-  dfm addons {install|uninstall} {memcached|opcache|redis|apcu|imagemagick|exif|fileinfo|ldap|bz2|sodium|imap|swoole}
+  dfm addons {install|uninstall} {memcached|opcache|redis|apcu|imagemagick|exif|fileinfo|ldap|bz2|sodium|swoole}
 
 PHP extensions are installed as php-zts-* packages from the configured APT
 repositories. Extensions compiled into the FrankenPHP binary need no package.
@@ -387,6 +384,7 @@ addons_prepare() {
         sodium)
             printf 'Sodium is provided by the PHP binary and its bundled libraries; no package is needed.\n'
             ;;
+        # Hidden fallback for direct calls; no menu entry by design.
         imap)
             fail "php-zts-imap is not published by the FrankenPHP deb repository; build it with PIE if you need it."
             ;;
@@ -408,9 +406,8 @@ PHP extensions and services (FrankenPHP / ZTS packages):
   8: LDAP
   9: Bz2
  10: Sodium (compiled in)
- 11: Imap (not published; use PIE)
- 12: Swoole
- 13: Exit
+ 11: Swoole
+ 12: Exit
 EOF
 }
 
@@ -474,9 +471,8 @@ addons_run() {
             8) addon=ldap ;;
             9) addon=bz2 ;;
             10) addon=sodium ;;
-            11) addon=imap ;;
-            12) addon=swoole ;;
-            13|exit) return 0 ;;
+            11) addon=swoole ;;
+            12|exit) return 0 ;;
             *) fail "Invalid addon selection: ${choice}" ;;
         esac
         action=install
@@ -500,24 +496,20 @@ case "${1:-}" in
         require_root
         service_bundle "$1"
         ;;
-    kill)
-        require_root
-        service_bundle stop
-        ;;
     status)
         service_action status frankenphp
         service_action status mysql
         ;;
-    fp|frankenphp|db|mysql|mariadb)
+    fp|frankenphp|db|mysql)
         [[ $# -eq 2 ]] || { usage >&2; exit 2; }
         require_root
         case "$2" in
-            start|stop|restart|reload|kill|status) ;;
+            start|stop|restart|reload|status) ;;
             *) usage >&2; exit 2 ;;
         esac
         case "$1" in
             fp) service=frankenphp ;;
-            db|mariadb) service=mysql ;;
+            db) service=mysql ;;
             *) service=$1 ;;
         esac
         service_action "$2" "$service"

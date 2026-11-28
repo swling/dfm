@@ -15,7 +15,7 @@ SYSTEM_CONFIG=/etc/dfm.conf
 . "${SCRIPT_DIR}/dfm.conf"
 
 WEB_ROOT="${WEB_ROOT:-/home/wwwroot}"
-DEFAULT_WEB_ROOT="${DEFAULT_WEB_ROOT:-${WEB_ROOT}/default}"
+DEFAULT_WEB_ROOT="${WEB_ROOT}/default"
 FRANKENPHP_LOG_DIR="${FRANKENPHP_LOG_DIR:-/var/log/frankenphp}"
 MYSQL_DATA_DIR="${MYSQL_DATA_DIR:-/var/lib/mysql}"
 
@@ -26,7 +26,6 @@ ACME_EMAIL=
 ACME_EMAIL_PROMPTED=0
 FRANKENPHP_SITE_DIR="${FRANKENPHP_CONFIG_DIR}/Caddyfile.d"
 FRANKENPHP_CACHE_CONF="${FRANKENPHP_CONFIG_DIR}/cache-static.caddyfile"
-FRANKENPHP_CADDY_DATA=/var/lib/frankenphp/caddy
 FRANKENPHP_DROPIN=/etc/systemd/system/frankenphp.service.d/10-dfm.conf
 PHP_REPO_CODE=
 CLEAR_MYSQL_DATA=0
@@ -641,7 +640,7 @@ print_summary() {
     printf 'FrankenPHP:        %s (PHP %s)\n' "$frankenphp_version" "$PHP_VERSION"
     printf 'MySQL version:     %s\n' "$MYSQL_VERSION"
     printf 'Default web:       %s\nMySQL data:        %s\n' "$DEFAULT_WEB_ROOT" "$MYSQL_DATA_DIR"
-    printf 'Caddy certificate data: %s\n' "$FRANKENPHP_CADDY_DATA"
+    printf 'Caddy certificate data: %s\n' "$DFM_CADDY_DATA_DIR"
     printf 'HTTPS: automatic for domain site blocks; no acme.sh is installed.\n'
     printf 'Management:        dfm {start|stop|reload|restart|status|vhost|addons}\n'
 }

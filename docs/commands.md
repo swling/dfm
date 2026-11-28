@@ -2,19 +2,18 @@
 
 安装后使用 dfm（/usr/local/bin/dfm，/usr/bin/dfm 为软链）：
 
-    dfm {start|stop|restart|reload|kill|status}
-    dfm {frankenphp|fp|mysql|db|mariadb} {start|stop|restart|reload|kill|status}
+    dfm {start|stop|restart|reload|status}
+    dfm {frankenphp|fp|mysql|db} {start|stop|restart|reload|status}
     dfm vhost {add|add-http|list|del [domain]|cert}
     dfm addons {install|uninstall} <addon>
 
-证书由 Caddy 自动管理；`dfm vhost cert` 只 reload 并列出已签发证书，不改写站点配置。
-fp 是 frankenphp 的别名，db 是 mysql 的别名；mariadb 也作为 mysql 的别名保留。
+证书由 Caddy 自动管理；`dfm vhost cert` 会 reload FrankenPHP 触发签发并列出已签发证书，不改写站点配置。
+fp 是 frankenphp 的别名，db 是 mysql 的别名。
 
 ## 服务操作
 
   - start / stop / restart / reload 作用于 frankenphp 与 mysql 两个服务。
   - 启动或重启 frankenphp 前，会先停止 systemd 单元并结束残留的 frankenphp 进程，避免旧实例占用 80/443 端口；一台机器只保留一个 frankenphp 实例。
-  - kill 映射为 systemd 正常停止，不发送强制终止信号。
   - status 只显示两项服务的 active / inactive 状态。
   - 单项命令只对指定服务操作；reload frankenphp 前会先校验 Caddyfile。
   - 所有服务操作前执行 systemctl daemon-reload，避免单元文件升级后的警告。
@@ -25,7 +24,7 @@ fp 是 frankenphp 的别名，db 是 mysql 的别名；mariadb 也作为 mysql �
 
 `dfm vhost add` 默认启用 HTTPS；回答 HTTPS 询问为 n 即创建仅 HTTP 的站点。
 也可直接用 `dfm vhost add-http` 进入 HTTP 模式，跳过该询问，其余步骤相同。
-后期要为已有域名申请证书时不用重建站点：手工去掉该地址的 http:// 前缀，再用 `dfm vhost cert` 触发。
+后期要为已有域名申请证书时不用重建站点：手工去掉该地址的 http:// 前缀，再用 `dfm vhost cert` 触发 reload 与签发。
 
 依次询问：
 
@@ -81,7 +80,7 @@ reload 前记录时间点，随后轮询证书存储：默认每 2 秒检查一�
   - dfm 按 <域名>.caddyfile 管理站点：list 列出文件名，del 按域名删除整个文件，add 只检查同名文件是否存在。
   - 一个文件也可以写多个站点块；多个域名指向同一网站目录时，手工把它们写进同一地址行或同一文件。
   - dfm 不解析地址行，不按域名拆分或删除配置；手工合并后的文件由你自行维护。
-  - default.caddyfile 不参与 list / del；重装 install.sh 时一律保留，不会恢复成纯 catch-all 模板，DEFAULT_WEB_ROOT 变化也不会写回。
+  - default.caddyfile 不参与 list / del；重装 install.sh 时一律保留，不会恢复成纯 catch-all 模板，WEB_ROOT 变化也不会写回。
   - 要让其中某个域名申请证书，手工改该域名的地址前缀；dfm 不会改动同一地址行的其他域名。
 
 例如把两个域名写进同一个站点块，共用同一套 root 与 php_server：
@@ -102,10 +101,11 @@ dfm 不会替你改写配置，也不会动同一地址行的其他域名。
 
     dfm vhost cert
 
-这是 DFM 唯一的证书触发动作：先校验 Caddyfile 并 reload FrankenPHP，
+这是 DFM 的证书触发动作：先校验 Caddyfile 并 reload FrankenPHP，
 让 Caddy 按当前配置尝试签发，然后列出证书目录里的全部证书（域名、路径、有效期）。
-命令不接受域名参数：签发对象完全由 Caddyfile 的地址行决定，dfm 不做域名筛选，
-也不修改任何站点配置。
+典型场景是把已有站点从 HTTP 切换到 HTTPS：手工去掉站点地址中的 http:// 前缀后执行本命令，
+无需重建站点。命令不接受域名参数：签发对象完全由 Caddyfile 的地址行决定，
+dfm 不做域名筛选，也不修改任何站点配置。
 
 证书由 Caddy 后台异步签发，reload 后立即列出的是当时已存在的证书；
 刚触发的签发可能还没完成，需稍后再执行本命令查看，或直接查看证书目录。
@@ -158,7 +158,6 @@ Caddyfile.d/<域名>.caddyfile，在 handle 块内的 php_server 前后添加，
   ldap         php-zts-ldap
   bz2          php-zts-bz2
   sodium       二进制与其内置库提供，无需安装
-  imap         仓库不提供，需用 PIE 自行构建
   swoole       php-zts-swoole（若仓库提供）
 
 安装或卸载扩展后会重启 frankenphp 服务；memcached 与 redis-server 会设为开机启动。
@@ -170,7 +169,7 @@ Caddyfile.d/<域名>.caddyfile，在 handle 块内的 php_server 前后添加，
   - 添加站点时选择仅 HTTP，站点地址写成 http://<域名>，Caddy 不申请证书，
     也不跳转 HTTPS；适合内网域名、证书尚未就绪或暂时只用 80 端口的场景。
   - 首次签发需要域名解析到本机且 80/443 端口可访问。
-  - 同一个 HTTPS 站点块中的多个域名由 Caddy 各自申请证书；dfm vhost cert 只做全局 reload 并列出证书，不读取站点文件。
+  - 同一个 HTTPS 站点块中的多个域名由 Caddy 各自申请证书；dfm vhost cert 只做全局 reload 并触发签发、列出证书，不读取站点文件。
   - 证书与密钥存放在 /var/lib/frankenphp/caddy，不放在 /etc/frankenphp/ssl。
   - 查看证书相关数据请直接查看该目录；不要手工编辑 Caddy 的证书存储。
   - 需要自定义 CA、DNS 挑战或 ACME 账号时，编辑 /etc/frankenphp/Caddyfile 的全局块。

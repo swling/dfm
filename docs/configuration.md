@@ -3,7 +3,6 @@
 安装前编辑当前目录的 dfm.conf；安装时会用它覆盖 /etc/dfm.conf：
 
     WEB_ROOT="/home/wwwroot"
-    DEFAULT_WEB_ROOT="/home/wwwroot/default"
     FRANKENPHP_LOG_DIR="/var/log/frankenphp"
     MYSQL_DATA_DIR="/var/lib/mysql"
     PHP_BRANCH_PROBE_TIMEOUT=20
@@ -13,7 +12,6 @@
     FRANKENPHP_ARCHITECTURES="amd64 arm64"
     MYSQL_GPG_KEY_URL="https://repo.mysql.com/RPM-GPG-KEY-mysql-2025"
     MYSQL_GPG_FINGERPRINT="BCA43417C3B485DD128EC6D4B7B3B788A8D3785C"
-    FRANKENPHP_ADMIN_URL="http://localhost:2019"
     FRANKENPHP_STOP_POLL_ATTEMPTS=25
     FRANKENPHP_STOP_POLL_INTERVAL=0.2
 
@@ -23,7 +21,7 @@
 /etc/dfm.conf 的使用场景：
 
   - install.sh    只读取源码目录的 dfm.conf，不读取 /etc/dfm.conf；安装时把源码配置写到 /etc/dfm.conf。
-  - dfm 管理命令  每次运行先读取 /etc/dfm.conf，缺失时回退脚本同目录的 dfm.conf（源码目录直接运行时即源码 dfm.conf）；用于 WEB_ROOT、FRANKENPHP_LOG_DIR、CADDY_DATA_DIR。
+  - dfm 管理命令  每次运行先读取 /etc/dfm.conf，缺失时回退脚本同目录的 dfm.conf（源码目录直接运行时即源码 dfm.conf）；用于 WEB_ROOT、FRANKENPHP_LOG_DIR。
   - uninstall.sh  读取 /etc/dfm.conf，缺失时回退脚本同目录的 dfm.conf；用于 WEB_ROOT、MYSQL_DATA_DIR、FRANKENPHP_LOG_DIR，决定卸载提示与 AppArmor 规则清理。
   - upgrade.sh 读取 /etc/dfm.conf，缺失时回退脚本同目录的 dfm.conf；用于探测与平台参数。
   - sync-dfm.sh 不读取 /etc/dfm.conf。
@@ -39,8 +37,7 @@ MYSQL_DATA_DIR 只在安装阶段生效：仅当源码 dfm.conf 中该值不是 
 
 ## 变量说明
 
-  WEB_ROOT            新建站点的默认父目录。
-  DEFAULT_WEB_ROOT    未匹配域名时默认站点的根目录。
+  WEB_ROOT            新建站点的默认父目录；默认站点根目录固定为 WEB_ROOT/default。
   FRANKENPHP_LOG_DIR  访问日志、caddy.log 与 php-error.log 的输出目录。
   MYSQL_DATA_DIR      MySQL 数据目录，可用于独立磁盘；逻辑与 LNMP 版本一致。
 
@@ -59,7 +56,6 @@ Caddyfile 时询问，无交互终端或已有主配置时不写入新值。
   FRANKENPHP_ARCHITECTURES  FrankenPHP 仓库支持的 CPU 架构，空格分隔。
   MYSQL_GPG_KEY_URL     Oracle MySQL 仓库签名密钥的下载地址；安装与每次 mysql 升级都会重新下载。
   MYSQL_GPG_FINGERPRINT 预期的 MySQL 密钥指纹；不匹配即报错退出。Oracle 续期时不换指纹，只改有效期。
-  FRANKENPHP_ADMIN_URL  Caddy admin 端点；单实例清理时用它探测与关闭遗留实例。
   FRANKENPHP_STOP_POLL_ATTEMPTS  关闭遗留实例后的轮询次数。
   FRANKENPHP_STOP_POLL_INTERVAL  每轮轮询的间隔秒数。
 
@@ -71,7 +67,7 @@ Caddyfile 时询问，无交互终端或已有主配置时不写入新值。
   install.sh、upgrade.sh 与 dfm 都从配置读取这些值，函数内部不再写死：
   PHP 分支探测超时、MySQL 最低主版本、最低 Debian 版本、
   两个仓库的架构白名单、Oracle MySQL 签名密钥地址与指纹，
-  以及 Caddy admin 端点与遗留实例清理的轮询参数。
+  以及遗留实例清理的轮询参数。
 
   dfm-common.sh 保留同名默认值，配置缺失时脚本仍能运行。
   修改源码 dfm.conf 后需要重新安装才会写入 /etc/dfm.conf；
@@ -139,7 +135,7 @@ Caddyfile 时询问，无交互终端或已有主配置时不写入新值。
                  要让域名申请证书，手工去掉该地址的前缀，再用 dfm vhost cert
                  触发 reload 并列出已签发证书。该命令不改写任何配置。
   默认站点       只有 default.caddyfile 不存在时才按 conf/default-site.caddyfile 渲染；
-                 已有文件（含软链）重装时一律保留，DEFAULT_WEB_ROOT 的变化
+                 已有文件（含软链）重装时一律保留，WEB_ROOT 的变化
                  不会应用到已有默认站点。默认模板只提供 HTTP。
   静态缓存       conf/cache-static.caddyfile 部署到 /etc/frankenphp/cache-static.caddyfile，
                  由每个站点自行 import；已有文件不覆盖。

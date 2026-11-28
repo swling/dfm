@@ -7,6 +7,8 @@ MYSQL_REPO_URL=https://repo.mysql.com/apt/debian
 FRANKENPHP_REPO_BASE=https://pkg.henderkes.com/api/packages
 FRANKENPHP_MARKER='# Managed by DFM'
 FRANKENPHP_CONFIG_DIR=/etc/frankenphp
+DFM_CADDY_DATA_DIR=/var/lib/frankenphp/caddy
+DFM_FRANKENPHP_ADMIN_URL=http://localhost:2019
 STATE_DIR=/etc/dfm
 
 # Defaults for the parameters exposed in dfm.conf. Every script sources this
@@ -18,7 +20,6 @@ MYSQL_ARCHITECTURES="${MYSQL_ARCHITECTURES:-amd64}"
 FRANKENPHP_ARCHITECTURES="${FRANKENPHP_ARCHITECTURES:-amd64 arm64}"
 MYSQL_GPG_KEY_URL="${MYSQL_GPG_KEY_URL:-https://repo.mysql.com/RPM-GPG-KEY-mysql-2025}"
 MYSQL_GPG_FINGERPRINT="${MYSQL_GPG_FINGERPRINT:-BCA43417C3B485DD128EC6D4B7B3B788A8D3785C}"
-FRANKENPHP_ADMIN_URL="${FRANKENPHP_ADMIN_URL:-http://localhost:2019}"
 FRANKENPHP_STOP_POLL_ATTEMPTS="${FRANKENPHP_STOP_POLL_ATTEMPTS:-25}"
 FRANKENPHP_STOP_POLL_INTERVAL="${FRANKENPHP_STOP_POLL_INTERVAL:-0.2}"
 
@@ -117,7 +118,7 @@ detect_php_branches() {
 }
 
 stop_other_frankenphp() {
-    local admin_url="$FRANKENPHP_ADMIN_URL"
+    local admin_url="$DFM_FRANKENPHP_ADMIN_URL"
     local i
 
     systemctl stop frankenphp >/dev/null 2>&1 || true

@@ -70,14 +70,14 @@ MySQL 的安装、数据目录迁移和选版逻辑保持不变。
   用户、组与目录权限
 
   - 创建系统组 www 与系统用户 www（home /home/wwwroot、shell /usr/sbin/nologin），并把 frankenphp 加入 www 组。
-  - WEB_ROOT 与 DEFAULT_WEB_ROOT：缺失时创建，设为 www:www、0775；已存在则只提示，不改动。
+  - WEB_ROOT 与其下的 default 目录：缺失时创建，设为 www:www、0775；已存在则只提示，不改动。
   - /var/lib/frankenphp/caddy：设为 frankenphp:frankenphp、0750，存放 Caddy 自动证书。
   - /var/log/frankenphp：已存在时改属主为 frankenphp:frankenphp，缺失时按 frankenphp:frankenphp、0755 创建。
 
   systemd 与服务
 
   - /etc/systemd/system/frankenphp.service.d/10-dfm.conf：写入 [Service] ProtectHome=false。deb 单元默认 ProtectHome=true 会屏蔽 /home 下的网站根目录。
-  - 执行 systemctl daemon-reload，enable 并启动 frankenphp 与 mysql；启动前先停 frankenphp 服务，再通过 Caddy admin API（FRANKENPHP_ADMIN_URL，默认 localhost:2019）探测并优雅停止可能遗留的实例，轮询次数与间隔由 FRANKENPHP_STOP_POLL_ATTEMPTS / FRANKENPHP_STOP_POLL_INTERVAL 控制，探测失败时明确报错，不按进程名杀进程。
+  - 执行 systemctl daemon-reload，enable 并启动 frankenphp 与 mysql；启动前先停 frankenphp 服务，再通过固定的 Caddy admin 端点 http://localhost:2019 探测并优雅停止可能遗留的实例，轮询次数与间隔由 FRANKENPHP_STOP_POLL_ATTEMPTS / FRANKENPHP_STOP_POLL_INTERVAL 控制，探测失败时明确报错，不按进程名杀进程。
 
   FrankenPHP 与 Caddy 配置
 
