@@ -65,7 +65,7 @@ check_certificate() {
     printf 'HTTPS certificate:\n'
     printf '  Domain: %s\n' "$domain"
     if [[ -n "$cert" ]]; then
-        printf '  Status: issued\n'
+        print_success '  Status: issued'
         printf '  File:   %s\n' "$cert"
         if command -v openssl >/dev/null 2>&1; then
             expiry="$(openssl x509 -enddate -noout -in "$cert" 2>/dev/null | cut -d= -f2 || true)"
@@ -74,7 +74,7 @@ check_certificate() {
         return 0
     fi
 
-    bold "  Status: pending after ${elapsed}s"
+    print_emphasis "  Status: pending after ${elapsed}s"
     printf '  Caddy keeps retrying in the background.\n'
     log_file="${FRANKENPHP_LOG_DIR}/caddy.log"
     if [[ -r "$log_file" ]]; then
@@ -108,7 +108,7 @@ reload_frankenphp() {
     validate_config
     printf 'Reloading FrankenPHP...\n'
     systemctl reload frankenphp
-    printf 'FrankenPHP reloaded.\n'
+    print_success 'FrankenPHP reloaded.'
 }
 
 service_action() {
@@ -126,7 +126,12 @@ service_action() {
     fi
     if [[ "$action" == status ]]; then
         state="$(systemctl is-active "$unit" 2>/dev/null || true)"
-        printf '%-12s %s\n' "${label}:" "${state:-unknown}"
+        printf '%-12s ' "${label}:"
+        if [[ "$state" == active ]]; then
+            print_success "$state"
+        else
+            printf '%s\n' "${state:-unknown}"
+        fi
     else
         case "$action" in
             start) verb=Starting; completed=started ;;
@@ -144,7 +149,7 @@ service_action() {
             validate_config
         fi
         systemctl "$action" "$unit"
-        printf '%s %s.\n' "$label" "$completed"
+        print_success "${label} ${completed}."
     fi
 }
 
@@ -153,12 +158,12 @@ service_bundle() {
     printf 'DFM: %s services\n' "$action"
     for service in frankenphp mysql; do
         if [[ "$action" == reload && "$service" == mysql ]]; then
-            warn "MySQL has no reload operation; skipped. Use 'dfm mysql restart' if needed."
+            print_warning "MySQL has no reload operation; skipped. Use 'dfm mysql restart' if needed."
             continue
         fi
         service_action "$action" "$service"
     done
-    printf 'DFM service group %s complete.\n' "$action"
+    print_success "DFM service group ${action} complete."
 }
 
 create_vhost_config() {
@@ -221,7 +226,8 @@ EOF
         rm -f "$config"
         fail "FrankenPHP rejected the new virtual host; its config was removed."
     fi
-    printf 'Virtual host created: %s\nWeb root: %s\n' "$domain" "$webroot"
+    print_success "Virtual host created: ${domain}"
+    printf 'Web root: %s\n' "$webroot"
     if [[ "$scheme" == http ]]; then
         printf 'Scheme: http (no certificate requested).\n'
     else
@@ -313,7 +319,7 @@ request_certificate() {
     require_root
     require_frankenphp
     reload_frankenphp || fail "FrankenPHP reload failed."
-    printf 'Certificate request triggered.\n'
+    print_success 'Certificate request triggered.'
 
     printf 'HTTPS certificates:\n'
     while IFS= read -r cert; do
@@ -450,15 +456,15 @@ addons_action() {
             if systemctl cat "$package" >/dev/null 2>&1; then
                 systemctl enable --now "$package"
             else
-                warn "systemd unit ${package} not found; skipping enable."
+                print_warning "systemd unit ${package} not found; skipping enable."
             fi
         done
         addons_restart_frankenphp
-        printf '%s installed.\n' "$addon"
+        print_success "${addon} installed."
     else
         apt-get remove -y "${available_packages[@]}"
         addons_restart_frankenphp
-        printf '%s removed.\n' "$addon"
+        print_success "${addon} removed."
     fi
 }
 

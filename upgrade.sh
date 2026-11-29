@@ -137,15 +137,15 @@ confirm_risk() {
     fi
     [[ -t 0 ]] || fail "Refusing to upgrade without an interactive confirmation (or pass --yes)."
     printf '\n================================================================\n' >&2
-    warn "${component} upgrade will modify this system."
-    bold 'This script does NOT create backups. Back up your data and' >&2
-    bold 'configuration yourself before proceeding.' >&2
+    print_warning "${component} upgrade will modify this system."
+    print_emphasis 'This script does NOT create backups. Back up your data and' >&2
+    print_emphasis 'configuration yourself before proceeding.' >&2
     printf '\nTo accept the risk, type exactly:\n' >&2
     printf '\n            ' >&2
-    alert '>>>  yes  <<<'
+    print_danger '>>>  yes  <<<'
     printf '\n' >&2
     printf '================================================================\n' >&2
-    prompt_alert 'Type yes to continue (anything else cancels):'
+    prompt_danger 'Type yes to continue (anything else cancels):'
     [[ "$REPLY" == yes ]] || fail "Upgrade cancelled."
 }
 
@@ -164,7 +164,7 @@ run_apt_install() {
 restore_mysql_source() {
     local backup=$1
     install -m 0644 "$backup" "$MYSQL_SOURCE"
-    apt-get update || warn "apt-get update failed while restoring the previous MySQL APT source."
+    apt-get update || print_warning "apt-get update failed while restoring the previous MySQL APT source."
     rm -f "$backup"
 }
 
@@ -226,7 +226,7 @@ upgrade_frankenphp() {
     print_apt_plan "FrankenPHP ${branch}" "${packages[@]}"
     run_apt_install "${packages[@]}"
     finish_frankenphp_upgrade "$branch"
-    printf 'FrankenPHP upgraded to APT version %s (PHP %s).\n' "$version" "$branch"
+    print_success "FrankenPHP upgraded to APT version ${version} (PHP ${branch})."
 }
 
 upgrade_php() {
@@ -281,17 +281,16 @@ upgrade_php() {
             install -m 0644 "$source_backup" "$source_old"
         fi
         install -m 0644 "$state_backup" "$PHP_VERSION_STATE"
-        apt-get update || warn "apt-get update failed while restoring the previous repository."
+        apt-get update || print_warning "apt-get update failed while restoring the previous repository."
         rm -f "$source_backup" "$state_backup"
         fail "Package installation failed; the previous APT source and state were restored. Check the FrankenPHP service before retrying."
     fi
     rm -f "$source_backup" "$state_backup"
 
     finish_frankenphp_upgrade "$target_branch"
-    printf 'PHP switched from %s to %s (FrankenPHP APT version %s).\n' \
-        "$current_branch" "$target_branch" "$version"
-    warn "Reinstall addons extensions for PHP ${target_branch}, for example: cd ${SCRIPT_DIR} && ./dfm addons install redis"
-    warn "php-zts-* package names are shared across branches; apt replaces them in place. Check for leftovers after verifying the new runtime."
+    print_success "PHP switched from ${current_branch} to ${target_branch} (FrankenPHP APT version ${version})."
+    print_warning "Reinstall addons extensions for PHP ${target_branch}, for example: cd ${SCRIPT_DIR} && ./dfm addons install redis"
+    print_warning "php-zts-* package names are shared across branches; apt replaces them in place. Check for leftovers after verifying the new runtime."
 }
 
 upgrade_mysql() {
@@ -367,7 +366,7 @@ upgrade_mysql() {
     systemctl restart mysql || fail "MySQL failed to restart."
     systemctl is-active --quiet mysql || fail "MySQL is not active after the upgrade."
     /usr/bin/mysql --version
-    printf 'MySQL upgraded to APT version %s (component %s).\n' "$version" "$component"
+    print_success "MySQL upgraded to APT version ${version} (component ${component})."
 }
 
 show_menu() {

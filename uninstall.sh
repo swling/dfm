@@ -49,7 +49,7 @@ select_component() {
     [[ -n "$COMPONENT" ]] && return 0
     if (( AUTO_CONFIRM )); then
         COMPONENT=all
-        info "--yes 未指定组件，按 all 处理"
+        print_info "--yes 未指定组件，按 all 处理"
         return 0
     fi
 
@@ -73,14 +73,14 @@ confirm() {
         printf '  (--yes: 自动确认)\n'
         return 0
     fi
-    prompt_alert "确认卸载 ${COMPONENT} ? 输入 yes 继续:" || true
+    prompt_danger "确认卸载 ${COMPONENT} ? 输入 yes 继续:" || true
     [[ "$REPLY" == yes ]] || fail "已取消。"
 }
 
 remove_files() {
     local f
     for f in "$@"; do
-        [[ -e "$f" || -L "$f" ]] && { rm -f -- "$f"; info "已删除: $f"; }
+        [[ -e "$f" || -L "$f" ]] && { rm -f -- "$f"; print_success "  - 已删除: $f"; }
     done
 }
 
@@ -107,7 +107,7 @@ esac
 if [[ -r /etc/os-release ]]; then
     # shellcheck disable=SC1091
     . /etc/os-release
-    [[ "${ID:-}" == debian ]] || warn "当前系统不是 Debian，继续卸载但请自行核对路径。"
+    [[ "${ID:-}" == debian ]] || print_warning "当前系统不是 Debian，继续卸载但请自行核对路径。"
 fi
 select_component
 
@@ -243,7 +243,7 @@ EOF
     cat <<'EOF'
 ================================================================
 EOF
-    warn "不会备份数据库，也不会删除任何数据库文件/目录。"
+    print_warning "不会备份数据库，也不会删除任何数据库文件/目录。"
     confirm
 }
 
@@ -269,38 +269,38 @@ remove_apparmor_rules() {
         [[ -s "$apparmor_local" ]] || rm -f -- "$apparmor_local"
         if command -v apparmor_parser >/dev/null 2>&1; then
             apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld >/dev/null 2>&1 ||
-                warn "AppArmor 重新加载失败，请手动执行: apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld"
+                print_warning "AppArmor 重新加载失败，请手动执行: apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld"
         fi
-        info "已移除 AppArmor 中为 ${MYSQL_DATA_DIR} 追加的规则"
+        print_success "  - 已移除 AppArmor 中为 ${MYSQL_DATA_DIR} 追加的规则"
     fi
     rm -f -- "$rules_tmp" "$filtered_tmp"
 }
 
 run_mysql() {
     local orig
-    step "卸载 MySQL"
+    print_step "卸载 MySQL"
     systemctl stop mysql >/dev/null 2>&1 || true
 
     if [[ -f "$MYSQL_DFM_CNF" ]]; then
         rm -f -- "$MYSQL_DFM_CNF"
-        info "已删除: $MYSQL_DFM_CNF"
+        print_success "  - 已删除: $MYSQL_DFM_CNF"
     fi
     remove_apparmor_rules
 
-    step "数据库安全处理（仅移除软链，不动数据）"
+    print_step "数据库安全处理（仅移除软链，不动数据）"
     if [[ -L /var/lib/mysql ]]; then
-        info "移除软链 /var/lib/mysql -> $(readlink /var/lib/mysql)"
+        print_info "移除软链 /var/lib/mysql -> $(readlink /var/lib/mysql)"
         rm -f -- /var/lib/mysql
-        info "数据目录 ${MYSQL_DATA_DIR} 未做任何改动"
+        print_info "数据目录 ${MYSQL_DATA_DIR} 未做任何改动"
     else
-        info "/var/lib/mysql 不是软链，未做改动"
+        print_info "/var/lib/mysql 不是软链，未做改动"
     fi
-    warn "MySQL 数据目录 ${MYSQL_DATA_DIR} 保留，请自行处理。"
+    print_warning "MySQL 数据目录 ${MYSQL_DATA_DIR} 保留，请自行处理。"
 
-    step "处理 MySQL APT 仓库与密钥"
+    print_step "处理 MySQL APT 仓库与密钥"
     orig="${MYSQL_SOURCE}.dfm.orig"
     if [[ -f "$orig" ]]; then
-        mv -f -- "$orig" "$MYSQL_SOURCE" && info "已还原 APT 源: $MYSQL_SOURCE"
+        mv -f -- "$orig" "$MYSQL_SOURCE" && print_success "  - 已还原 APT 源: $MYSQL_SOURCE"
     else
         remove_files "$MYSQL_SOURCE"
     fi
@@ -316,7 +316,7 @@ remove_frankenphp_repository() {
         key="/etc/apt/keyrings/$(basename "${source%.list}").asc"
         orig="${source}.dfm.orig"
         if [[ -f "$orig" ]]; then
-            mv -f -- "$orig" "$source" && info "已还原 APT 源: $source"
+            mv -f -- "$orig" "$source" && print_success "  - 已还原 APT 源: $source"
         else
             remove_files "$source"
         fi
@@ -325,14 +325,14 @@ remove_frankenphp_repository() {
     for orig in /etc/apt/sources.list.d/static-php*.list.dfm.orig; do
         [[ -f "$orig" ]] || continue
         source="${orig%.dfm.orig}"
-        mv -f -- "$orig" "$source" && info "已还原 APT 源: $source"
+        mv -f -- "$orig" "$source" && print_success "  - 已还原 APT 源: $source"
     done
 }
 
 run_frankenphp() {
     local dropin
 
-    step "卸载 FrankenPHP"
+    print_step "卸载 FrankenPHP"
     systemctl stop frankenphp >/dev/null 2>&1 || true
 
     dropin="${FRANKENPHP_DROPIN_DIR}/10-dfm.conf"
@@ -344,52 +344,52 @@ run_frankenphp() {
 
     remove_files "${FRANKENPHP_DIR}/cache-static.caddyfile"
 
-    step "删除状态文件与 FrankenPHP APT 仓库"
+    print_step "删除状态文件与 FrankenPHP APT 仓库"
     remove_files "${STATE_DIR}/php-version" "${STATE_DIR}/frankenphp-version" \
         "${STATE_DIR}/caddyfile.installed"
     remove_frankenphp_repository
 
-    warn "站点配置、证书数据 ${CADDY_DATA} 与日志 ${FRANKENPHP_LOG_DIR} 均未处理。"
-    warn "通过 dfm addons 安装的 memcached / redis-server 等独立服务包未移除。"
+    print_warning "站点配置、证书数据 ${CADDY_DATA} 与日志 ${FRANKENPHP_LOG_DIR} 均未处理。"
+    print_warning "通过 dfm addons 安装的 memcached / redis-server 等独立服务包未移除。"
 }
 
 # ---- all：管理组件 ----
 run_all_extra() {
-    step "处理管理命令"
+    print_step "处理管理命令"
     remove_files /usr/local/bin/dfm /usr/bin/dfm /usr/local/bin/dfm-common.sh
 
-    step "删除 DFM 配置与状态"
+    print_step "删除 DFM 配置与状态"
     remove_files "$SYSTEM_CONFIG"
     if [[ -d "$STATE_DIR" && ! -L "$STATE_DIR" ]]; then
-        rm -rf -- "$STATE_DIR" && info "已删除: $STATE_DIR"
+        rm -rf -- "$STATE_DIR" && print_success "  - 已删除: $STATE_DIR"
     fi
 
-    step "处理 www 用户/组"
+    print_step "处理 www 用户/组"
     if getent passwd www >/dev/null 2>&1; then
         if userdel www >/dev/null 2>&1; then
-            info "已删除用户 www（网站文件 ${WEB_ROOT} 保留，其属主将显示为原 UID）"
+            print_info "已删除用户 www（网站文件 ${WEB_ROOT} 保留，其属主将显示为原 UID）"
         else
-            warn "删除用户 www 失败（可能被占用），已保留。"
+            print_warning "删除用户 www 失败（可能被占用），已保留。"
         fi
     fi
     if getent group www >/dev/null 2>&1; then
-        groupdel www >/dev/null 2>&1 || warn "删除组 www 失败，已保留。"
+        groupdel www >/dev/null 2>&1 || print_warning "删除组 www 失败，已保留。"
     fi
 }
 
 # ---- 统一处理软件包 ----
 purge_selected_packages() {
-    step "清理软件包与 APT 缓存"
+    print_step "清理软件包与 APT 缓存"
     if (( ${#PURGE_PKGS[@]} )); then
         DEBIAN_FRONTEND=noninteractive apt-get purge -y "${PURGE_PKGS[@]}" ||
-            warn "apt-get purge 返回错误，请检查输出。"
+            print_warning "apt-get purge 返回错误，请检查输出。"
         # 清理随 MySQL 服务器自动安装的依赖（如 mysql-community-libs/common）。
         DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y ||
-            warn "apt-get autoremove 返回错误，请检查输出。"
+            print_warning "apt-get autoremove 返回错误，请检查输出。"
     else
-        info "未检测到需要 purge 的软件包"
+        print_info "未检测到需要 purge 的软件包"
     fi
-    apt-get update >/dev/null 2>&1 || warn "apt-get update 失败，请手动执行。"
+    apt-get update >/dev/null 2>&1 || print_warning "apt-get update 失败，请手动执行。"
 }
 
 print_summary() {

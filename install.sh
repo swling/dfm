@@ -86,11 +86,11 @@ prompt_acme_email() {
     ACME_EMAIL=
     ACME_EMAIL_PROMPTED=0
     if ! caddyfile_will_be_regenerated; then
-        info "Existing Caddyfile will be kept; ACME email is unchanged."
+        print_info "Existing Caddyfile will be kept; ACME email is unchanged."
         return 0
     fi
     if [[ ! -t 0 ]]; then
-        info "Non-interactive install; leaving ACME email unset."
+        print_info "Non-interactive install; leaving ACME email unset."
         return 0
     fi
 
@@ -106,7 +106,7 @@ prompt_acme_email() {
             ACME_EMAIL_PROMPTED=1
             return 0
         fi
-        warn "Enter a valid email address, or leave it empty."
+        print_warning "Enter a valid email address, or leave it empty."
     done
 }
 
@@ -168,13 +168,13 @@ directory_has_entries() {
 clear_mysql_data() {
     find "$MYSQL_DATA_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + ||
         fail "Could not clear MYSQL_DATA_DIR (${MYSQL_DATA_DIR})."
-    info "Cleared MYSQL_DATA_DIR: ${MYSQL_DATA_DIR}"
+    print_success "  - Cleared MYSQL_DATA_DIR: ${MYSQL_DATA_DIR}"
 }
 
 confirm_clear_mysql_data() {
-    warn "MYSQL_DATA_DIR (${MYSQL_DATA_DIR}) already contains data."
-    warn "Continuing will DELETE all existing data in that directory and install a fresh MySQL instance."
-    prompt_alert "Type 'clear' to delete the data and continue, or press Enter to abort:" || true
+    print_warning "MYSQL_DATA_DIR (${MYSQL_DATA_DIR}) already contains data."
+    print_warning "Continuing will DELETE all existing data in that directory and install a fresh MySQL instance."
+    prompt_danger "Type 'clear' to delete the data and continue, or press Enter to abort:" || true
     [[ "$REPLY" == clear ]] || fail "Installation aborted; MYSQL_DATA_DIR was left unchanged."
     if [[ "$MYSQL_DATA_DIR" == /var/lib/mysql ]]; then
         # The package initializes the default directory, so it must be empty
@@ -184,7 +184,7 @@ confirm_clear_mysql_data() {
         # Delay the deletion until packages are installed, so a failed install
         # does not leave the machine with neither data nor a working stack.
         CLEAR_MYSQL_DATA=1
-        info "Confirmed: MYSQL_DATA_DIR will be cleared after package installation."
+        print_info "Confirmed: MYSQL_DATA_DIR will be cleared after package installation."
     fi
 }
 
@@ -219,11 +219,11 @@ validate_configuration_and_existing_data() {
 prepare_package_sources() {
     install -m 0644 "$SCRIPT_DIR/dfm.conf" "$SYSTEM_CONFIG"
 
-    apt-get update || warn "apt-get update failed; continuing to install source dependencies."
+    apt-get update || print_warning "apt-get update failed; continuing to install source dependencies."
     apt-get install -y ca-certificates curl gnupg ||
         fail "Could not install ca-certificates / curl / gnupg; check APT sources and network."
     install_mysql_repository
-    apt-get update || warn "apt-get update failed after configuring MySQL sources; version list may be incomplete."
+    apt-get update || print_warning "apt-get update failed after configuring MySQL sources; version list may be incomplete."
 }
 
 collect_install_options() {
@@ -240,7 +240,7 @@ confirm_install_options() {
     fi
     # Non-interactive runs cannot confirm; the selectors already fell back to defaults.
     [[ -t 0 ]] || return 0
-    if ! prompt_bold 'Press Enter to start installation, or Ctrl+C to abort:'; then
+    if ! prompt_confirm 'Press Enter to start installation, or Ctrl+C to abort:'; then
         fail "Installation aborted; no packages were installed."
     fi
     printf '\n'
@@ -304,7 +304,7 @@ EOF
             fi
             if command -v apparmor_parser >/dev/null; then
                 apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld ||
-                    warn "Failed to reload AppArmor; run manually: apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld"
+                    print_warning "Failed to reload AppArmor; run manually: apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld"
             elif systemctl is-active --quiet apparmor; then
                 fail "AppArmor is active but apparmor_parser is unavailable; cannot authorize MYSQL_DATA_DIR."
             fi
@@ -326,7 +326,7 @@ ensure_web_user() {
     if getent passwd frankenphp >/dev/null &&
        ! id -nG frankenphp | tr ' ' '\n' | grep -Fxq www; then
         usermod -aG www frankenphp
-        info "Added frankenphp to the www group."
+        print_success "  - Added frankenphp to the www group."
     fi
 }
 
@@ -338,7 +338,7 @@ prepare_web_layout() {
             chown www:www "$webroot"
             chmod 0775 "$webroot"
         else
-            info "Using existing web root: ${webroot}"
+            print_info "Using existing web root: ${webroot}"
         fi
     done
 }
@@ -375,7 +375,7 @@ EOF
     caddyfile="${FRANKENPHP_CONFIG_DIR}/Caddyfile"
     caddyfile_installed="${STATE_DIR}/caddyfile.installed"
     if (( ! regenerate_caddyfile )); then
-        info "Keeping existing Caddyfile: ${caddyfile}"
+        print_info "Keeping existing Caddyfile: ${caddyfile}"
     else
         email_line=
         if [[ -n "$ACME_EMAIL" ]]; then
@@ -396,7 +396,7 @@ EOF
 
     default_site="${FRANKENPHP_SITE_DIR}/default.caddyfile"
     if [[ -e "$default_site" || -L "$default_site" ]]; then
-        info "Keeping existing default site config: ${default_site}"
+        print_info "Keeping existing default site config: ${default_site}"
     elif (( regenerate_caddyfile )); then
         default_site_tmp="$(mktemp "${default_site}.XXXXXX")"
         sed "s#@DEFAULT_WEB_ROOT@#${DEFAULT_WEB_ROOT}#g" \
@@ -404,7 +404,7 @@ EOF
         chmod 0644 "$default_site_tmp"
         mv "$default_site_tmp" "$default_site"
     else
-        warn "Kept existing Caddyfile; skipping default site to avoid a duplicate http:// catch-all."
+        print_warning "Kept existing Caddyfile; skipping default site to avoid a duplicate http:// catch-all."
     fi
 
     if [[ ! -e "$FRANKENPHP_CACHE_CONF" && ! -L "$FRANKENPHP_CACHE_CONF" ]]; then

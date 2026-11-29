@@ -25,13 +25,14 @@ FRANKENPHP_STOP_POLL_INTERVAL="${FRANKENPHP_STOP_POLL_INTERVAL:-0.2}"
 
 # Output helpers: callers pass plain text; escape sequences stay in this file.
 fail() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
-warn() { printf '\033[1;33mWARNING:\033[0m %s\n' "$*" >&2; }
-info() { printf '  - %s\n' "$*"; }
-bold() { printf '\033[1m%s\033[0m\n' "$*"; }
-alert() { printf '\033[1;31m%s\033[0m\n' "$*" >&2; }
-step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-prompt_alert() { read -r -p $'\033[1;31m'"$1"$'\033[0m ' REPLY; }
-prompt_bold() { read -r -p $'\033[1m'"$1"$'\033[0m ' REPLY; }
+print_warning() { printf '\033[1;33mWARNING:\033[0m %s\n' "$*" >&2; }
+print_info() { printf '  - %s\n' "$*"; }
+print_emphasis() { printf '\033[1m%s\033[0m\n' "$*"; }
+print_success() { printf '\033[1;32m%s\033[0m\n' "$*"; }
+print_danger() { printf '\033[1;31m%s\033[0m\n' "$*" >&2; }
+print_step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+prompt_danger() { read -r -p $'\033[1;31m'"$1"$'\033[0m ' REPLY; }
+prompt_confirm() { read -r -p $'\033[1m'"$1"$'\033[0m ' REPLY; }
 
 PHP_ZTS_PACKAGES=(
     php-zts-cli
@@ -75,7 +76,7 @@ configure_frankenphp_repository() {
     if [[ "$backup_unrelated" -eq 1 && -e "$source_target" ]] &&
        ! grep -Fq "$FRANKENPHP_MARKER" "$source_target"; then
         cp -p -- "$source_target" "${source_target}.dfm.orig" 2>/dev/null || true
-        warn "Existing APT source ${source_target} is unrelated to DFM; backed up and overwritten."
+        print_warning "Existing APT source ${source_target} is unrelated to DFM; backed up and overwritten."
     fi
 
     install -d -m 0755 /etc/apt/keyrings "$(dirname "$source_target")"
@@ -102,7 +103,7 @@ configure_frankenphp_repository() {
         stale_key="$(frankenphp_keyring_path "$previous_code")"
         if [[ -f "$stale_source" ]] && grep -Fq "$FRANKENPHP_MARKER" "$stale_source"; then
             rm -f "$stale_source" "$stale_key"
-            info "Removed the previous FrankenPHP repository for PHP ${previous_branch}."
+            print_info "Removed the previous FrankenPHP repository for PHP ${previous_branch}."
         fi
     fi
     for stale_source in /etc/apt/sources.list.d/static-php*.list; do
@@ -111,7 +112,7 @@ configure_frankenphp_repository() {
         grep -Fq "$FRANKENPHP_MARKER" "$stale_source" || continue
         stale_key="/etc/apt/keyrings/$(basename "${stale_source%.list}").asc"
         rm -f "$stale_source" "$stale_key"
-        info "Removed stale DFM repository: ${stale_source}"
+        print_info "Removed stale DFM repository: ${stale_source}"
     done
 
     printf '%s\n' "$FRANKENPHP_MARKER" \
@@ -126,7 +127,7 @@ configure_frankenphp_repository() {
     trap - RETURN
     printf '%s: %s php-zts main (PHP %s, key %s)\n' \
         "$label" "$repo_url" "$branch" "$fingerprint"
-    apt-get update || warn "apt-get update failed after configuring sources; version list may be incomplete."
+    apt-get update || print_warning "apt-get update failed after configuring sources; version list may be incomplete."
 }
 
 # Download the Oracle MySQL signing key, verify its fingerprint and install it
@@ -291,7 +292,7 @@ write_mysql_source() {
     if [[ -e "$MYSQL_SOURCE" && ! -e "$orig" ]] &&
        ! grep -Fq 'repo.mysql.com/apt/debian' "$MYSQL_SOURCE"; then
         cp -p -- "$MYSQL_SOURCE" "$orig"
-        warn "Existing MySQL APT source is unrelated to DFM; backed up and overwritten."
+        print_warning "Existing MySQL APT source is unrelated to DFM; backed up and overwritten."
     fi
     source_tmp="$(mktemp "${MYSQL_SOURCE}.XXXXXX")"
     printf 'deb [arch=%s signed-by=%s] %s/ %s %s\n' \
