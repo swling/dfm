@@ -53,19 +53,6 @@ changes in installed packages are kept via --force-confold.
 EOF
 }
 
-fail() {
-    printf 'Error: %s\n' "$*" >&2
-    exit 1
-}
-
-warn() {
-    printf 'WARNING: %s\n' "$*" >&2
-}
-
-info() {
-    printf '  - %s\n' "$*"
-}
-
 require_root() {
     [[ "$(id -u)" -eq 0 ]] || fail "Run this command as root (for example: sudo ./upgrade.sh)."
 }
@@ -144,20 +131,22 @@ resolve_package_version() {
 }
 
 confirm_risk() {
-    local component=$1 answer
+    local component=$1
     if ((AUTO_CONFIRM)); then
         return
     fi
     [[ -t 0 ]] || fail "Refusing to upgrade without an interactive confirmation (or pass --yes)."
     printf '\n================================================================\n' >&2
-    printf 'WARNING: %s upgrade will modify this system.\n' "$component" >&2
-    printf 'This script does NOT create backups. Back up your data and\n' >&2
-    printf 'configuration yourself before proceeding.\n' >&2
+    warn "${component} upgrade will modify this system."
+    bold 'This script does NOT create backups. Back up your data and' >&2
+    bold 'configuration yourself before proceeding.' >&2
     printf '\nTo accept the risk, type exactly:\n' >&2
-    printf '\n            >>>  yes  <<<\n\n' >&2
+    printf '\n            ' >&2
+    alert '>>>  yes  <<<'
+    printf '\n' >&2
     printf '================================================================\n' >&2
-    read -r -p "Type yes to continue (anything else cancels): " answer
-    [[ "$answer" == yes ]] || fail "Upgrade cancelled."
+    prompt_alert 'Type yes to continue (anything else cancels):'
+    [[ "$REPLY" == yes ]] || fail "Upgrade cancelled."
 }
 
 print_apt_plan() {

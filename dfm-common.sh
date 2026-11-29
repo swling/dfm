@@ -23,6 +23,16 @@ MYSQL_GPG_FINGERPRINT="${MYSQL_GPG_FINGERPRINT:-BCA43417C3B485DD128EC6D4B7B3B788
 FRANKENPHP_STOP_POLL_ATTEMPTS="${FRANKENPHP_STOP_POLL_ATTEMPTS:-25}"
 FRANKENPHP_STOP_POLL_INTERVAL="${FRANKENPHP_STOP_POLL_INTERVAL:-0.2}"
 
+# Output helpers: callers pass plain text; escape sequences stay in this file.
+fail() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
+warn() { printf '\033[1;33mWARNING:\033[0m %s\n' "$*" >&2; }
+info() { printf '  - %s\n' "$*"; }
+bold() { printf '\033[1m%s\033[0m\n' "$*"; }
+alert() { printf '\033[1;31m%s\033[0m\n' "$*" >&2; }
+step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+prompt_alert() { read -r -p $'\033[1;31m'"$1"$'\033[0m ' REPLY; }
+prompt_bold() { read -r -p $'\033[1m'"$1"$'\033[0m ' REPLY; }
+
 PHP_ZTS_PACKAGES=(
     php-zts-cli
     php-zts-curl

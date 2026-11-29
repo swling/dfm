@@ -44,11 +44,6 @@ Usage:
 EOF
 }
 
-fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
-warn() { printf 'WARNING: %s\n' "$*" >&2; }
-info() { printf '  - %s\n' "$*"; }
-step() { printf '\n==> %s\n' "$*"; }
-
 select_component() {
     local answer=""
     [[ -n "$COMPONENT" ]] && return 0
@@ -78,9 +73,8 @@ confirm() {
         printf '  (--yes: 自动确认)\n'
         return 0
     fi
-    local answer=""
-    read -r -p "确认卸载 ${COMPONENT} ? 输入 yes 继续: " answer || true
-    [[ "$answer" == yes ]] || fail "已取消。"
+    prompt_alert "确认卸载 ${COMPONENT} ? 输入 yes 继续:" || true
+    [[ "$REPLY" == yes ]] || fail "已取消。"
 }
 
 remove_files() {

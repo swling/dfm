@@ -40,15 +40,6 @@ Sites are one file per domain; bind extra domains by editing the file directly.
 EOF
 }
 
-fail() {
-    printf 'Error: %s\n' "$*" >&2
-    exit 1
-}
-
-warn() {
-    printf 'WARNING: %s\n' "$*" >&2
-}
-
 require_root() {
     [[ "$(id -u)" -eq 0 ]] || fail "Run this command as root."
 }
@@ -83,7 +74,8 @@ check_certificate() {
         return 0
     fi
 
-    printf '  Status: pending after %ss (Caddy keeps retrying in the background)\n' "$elapsed"
+    bold "  Status: pending after ${elapsed}s"
+    printf '  Caddy keeps retrying in the background.\n'
     log_file="${FRANKENPHP_LOG_DIR}/caddy.log"
     if [[ -r "$log_file" ]]; then
         # JSON 行的 ts 与 since 均为 Unix 秒。
@@ -458,7 +450,7 @@ addons_action() {
             if systemctl cat "$package" >/dev/null 2>&1; then
                 systemctl enable --now "$package"
             else
-                printf 'Warning: systemd unit %s not found; skipping enable.\n' "$package" >&2
+                warn "systemd unit ${package} not found; skipping enable."
             fi
         done
         addons_restart_frankenphp

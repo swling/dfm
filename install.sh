@@ -42,19 +42,6 @@ client is used.
 EOF
 }
 
-fail() {
-    printf 'Error: %s\n' "$*" >&2
-    exit 1
-}
-
-warn() {
-    printf 'WARNING: %s\n' "$*" >&2
-}
-
-info() {
-    printf '  - %s\n' "$*"
-}
-
 select_php_version() {
     local choice index default_index marker
     local -a available_branches=()
@@ -185,11 +172,10 @@ clear_mysql_data() {
 }
 
 confirm_clear_mysql_data() {
-    local answer
     warn "MYSQL_DATA_DIR (${MYSQL_DATA_DIR}) already contains data."
     warn "Continuing will DELETE all existing data in that directory and install a fresh MySQL instance."
-    read -r -p "Type 'clear' to delete the data and continue, or press Enter to abort: " answer || true
-    [[ "$answer" == clear ]] || fail "Installation aborted; MYSQL_DATA_DIR was left unchanged."
+    prompt_alert "Type 'clear' to delete the data and continue, or press Enter to abort:" || true
+    [[ "$REPLY" == clear ]] || fail "Installation aborted; MYSQL_DATA_DIR was left unchanged."
     if [[ "$MYSQL_DATA_DIR" == /var/lib/mysql ]]; then
         # The package initializes the default directory, so it must be empty
         # before packages are installed.
@@ -247,8 +233,6 @@ collect_install_options() {
 }
 
 confirm_install_options() {
-    local answer
-
     printf '\nSelected versions:\n'
     printf 'PHP branch:    %s\nMySQL version: %s\n' "$PHP_VERSION" "$MYSQL_VERSION"
     if (( ACME_EMAIL_PROMPTED )); then
@@ -256,7 +240,7 @@ confirm_install_options() {
     fi
     # Non-interactive runs cannot confirm; the selectors already fell back to defaults.
     [[ -t 0 ]] || return 0
-    if ! read -r -p "Press Enter to start installation, or Ctrl+C to abort: " answer; then
+    if ! prompt_bold 'Press Enter to start installation, or Ctrl+C to abort:'; then
         fail "Installation aborted; no packages were installed."
     fi
     printf '\n'
