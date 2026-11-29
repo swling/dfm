@@ -157,6 +157,157 @@ install_mysql_keyring() {
     trap - RETURN
 }
 
+# List every MySQL version available from the Oracle repository and let the
+# user pick one (newest LTS is the default). Sets MYSQL_VERSION and
+# MYSQL_COMPONENT. Shared by install.sh and the MySQL upgrade path.
+select_mysql_version() {
+    local choice index candidate marker kind version source major
+    local -a raw_lines versions sources is_lts
+
+    # madison's third column carries the originating component, which is how
+    # LTS and innovation releases are told apart and how the source is pinned.
+    mapfile -t raw_lines < <(
+        apt-cache madison mysql-server |
+            awk -F'|' '{
+                v = $2; s = $3;
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", v);
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", s);
+                if (v != "") print v "\t" s
+            }' |
+            sort -t $'\t' -k1,1V -u
+    )
+
+    versions=()
+    sources=()
+    is_lts=()
+    for candidate in "${raw_lines[@]}"; do
+        version="${candidate%%$'\t'*}"
+        source="${candidate#*$'\t'}"
+        major="${version#*:}"
+        major="${major%%.*}"
+        [[ "$major" =~ ^[0-9]+$ ]] || continue
+        (( major >= MYSQL_MIN_MAJOR_VERSION )) || continue
+        versions+=("$version")
+        sources+=("$source")
+        if [[ "$source" == *-lts* ]]; then
+            is_lts+=(1)
+        else
+            is_lts+=(0)
+        fi
+    done
+    ((${#versions[@]} > 0)) ||
+        fail "No MySQL ${MYSQL_MIN_MAJOR_VERSION}+ versions are available from the Oracle APT repository."
+
+    # Versions are sorted ascending, so the last LTS entry is the newest LTS.
+    # Fall back to the newest version when no LTS component is available.
+    default_index=-1
+    for index in "${!versions[@]}"; do
+        (( is_lts[index] )) && default_index=$index
+    done
+    (( default_index >= 0 )) || default_index=$((${#versions[@]} - 1))
+
+    printf '\nAvailable MySQL versions:\n'
+    for index in "${!versions[@]}"; do
+        marker=
+        [[ "$index" -eq "$default_index" ]] && marker=' [default]'
+        kind=innovation
+        (( is_lts[index] )) && kind=LTS
+        printf '  %d) %s (%s)%s\n' "$((index + 1))" "${versions[index]}" "$kind" "$marker"
+    done
+
+    if [[ -t 0 ]]; then
+        read -r -p "Select version [${versions[default_index]}]: " choice
+    else
+        choice=
+    fi
+    if [[ -z "$choice" ]]; then
+        index=$default_index
+    elif [[ "$choice" =~ ^[0-9]+$ ]] &&
+         (( choice >= 1 && choice <= ${#versions[@]} )); then
+        index=$((choice - 1))
+    elif [[ " ${versions[*]} " == *" ${choice} "* ]]; then
+        index=-1
+        for candidate in "${!versions[@]}"; do
+            if [[ "${versions[candidate]}" == "$choice" ]]; then
+                index=$candidate
+                break
+            fi
+        done
+    else
+        fail "Invalid MySQL version selection: ${choice}"
+    fi
+
+    MYSQL_VERSION="${versions[index]}"
+    source="${sources[index]}"
+    if [[ "$source" =~ (mysql-[a-zA-Z0-9][a-zA-Z0-9.-]*) ]]; then
+        MYSQL_COMPONENT="${BASH_REMATCH[1]}"
+    else
+        fail "Could not determine the APT component for MySQL ${MYSQL_VERSION}."
+    fi
+}
+
+# Discover the MySQL server components currently published by Oracle for a
+# Debian codename. Used both by install.sh (version menu) and by upgrade.sh
+# (cross-series upgrade).
+discover_mysql_components() {
+    local codename=$1 components
+
+    components="$(
+        curl --fail --silent --show-error --location \
+            "${MYSQL_REPO_URL}/dists/${codename}/Release" |
+            awk -F': *' '$1 == "Components" { print $2; exit }' |
+            tr ' ' '\n' |
+            awk '
+                /^mysql-/ &&
+                !/^mysql-apt-config$/ &&
+                !/^mysql-cluster-/ &&
+                !/^mysql-tools/ &&
+                !/-dbg$/ { print }
+            ' |
+            paste -sd' ' -
+    )"
+    [[ -n "$components" ]] ||
+        fail "Could not discover MySQL server components from ${MYSQL_REPO_URL} for ${codename}."
+    printf '%s' "$components"
+}
+
+# Write the Oracle MySQL APT source. "components" may hold a single series
+# (normal installed state) or the full discovered list (version discovery).
+write_mysql_source() {
+    local components=$1 codename=$2 architecture=$3 source_tmp orig
+
+    install -d -m 0755 "$(dirname "$MYSQL_SOURCE")"
+    orig="${MYSQL_SOURCE}.dfm.orig"
+    if [[ -e "$MYSQL_SOURCE" && ! -e "$orig" ]] &&
+       ! grep -Fq 'repo.mysql.com/apt/debian' "$MYSQL_SOURCE"; then
+        cp -p -- "$MYSQL_SOURCE" "$orig"
+        warn "Existing MySQL APT source is unrelated to DFM; backed up and overwritten."
+    fi
+    source_tmp="$(mktemp "${MYSQL_SOURCE}.XXXXXX")"
+    printf 'deb [arch=%s signed-by=%s] %s/ %s %s\n' \
+        "$architecture" "$MYSQL_KEYRING" "$MYSQL_REPO_URL" \
+        "$codename" "$components" > "$source_tmp"
+    chmod 0644 "$source_tmp"
+    mv "$source_tmp" "$MYSQL_SOURCE"
+}
+
+# Return the APT component that provides an exact mysql-server version, as
+# reported by apt-cache madison while all components are enabled.
+mysql_component_for_version() {
+    local version=$1 source
+
+    source="$(apt-cache madison mysql-server |
+        awk -F'|' -v wanted="$version" '{
+            v = $2; s = $3;
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", v);
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s);
+            if (v == wanted) { print s; exit }
+        }')"
+    [[ "$source" =~ (mysql-[a-zA-Z0-9][a-zA-Z0-9.-]*) ]] ||
+        return 1
+    printf '%s' "${BASH_REMATCH[1]}"
+}
+
 php_branch_available() {
     local branch=$1 code="${1//./}"
     curl --fail --silent --show-error --location --head \

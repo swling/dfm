@@ -19,7 +19,7 @@ MySQL 的安装、数据目录迁移和选版逻辑保持不变。
   dfm               安装后的管理命令：服务、虚拟主机、扩展入口（内置 addons）
   dfm-common.sh     共享常量与函数，随 dfm 安装和同步
   uninstall.sh      按 mysql / frankenphp / all 卸载，保留数据
-  upgrade.sh        按 frankenphp / php / mysql 手动升级
+  upgrade.sh        按 frankenphp / php / mysql 手动升级（mysql 支持跨系列）
   sync-dfm.sh       把 dfm 同步到系统命令路径
   conf/             Caddyfile、默认站点、静态缓存片段模板
   docs/             安装、配置、命令、路径、卸载、升级与备份文档
