@@ -34,6 +34,8 @@ HTTPS certificates are handled automatically by Caddy for domain site blocks.
 "dfm vhost cert" reloads FrankenPHP to trigger certificate issuance for sites
 whose addresses no longer have the http:// prefix, then lists issued certificates.
 It never edits site configs.
+"dfm reload" reloads FrankenPHP only: MySQL has no reload operation. Use
+"dfm mysql restart" when the database service needs to be restarted.
 Sites are one file per domain; bind extra domains by editing the file directly.
 EOF
 }
@@ -41,6 +43,10 @@ EOF
 fail() {
     printf 'Error: %s\n' "$*" >&2
     exit 1
+}
+
+warn() {
+    printf 'WARNING: %s\n' "$*" >&2
 }
 
 require_root() {
@@ -121,6 +127,11 @@ service_action() {
         mysql) unit=mysql; label=MySQL ;;
         *) fail "Unknown service: $service" ;;
     esac
+    # The Oracle mysql.service unit has no ExecReload; asking systemd to
+    # reload it always fails. Keep the explicit command honest instead.
+    if [[ "$action" == reload && "$service" == mysql ]]; then
+        fail "MySQL has no reload operation; use 'dfm mysql restart' to apply changes."
+    fi
     if [[ "$action" == status ]]; then
         state="$(systemctl is-active "$unit" 2>/dev/null || true)"
         printf '%-12s %s\n' "${label}:" "${state:-unknown}"
@@ -149,6 +160,10 @@ service_bundle() {
     local action=$1 service
     printf 'DFM: %s services\n' "$action"
     for service in frankenphp mysql; do
+        if [[ "$action" == reload && "$service" == mysql ]]; then
+            warn "MySQL has no reload operation; skipped. Use 'dfm mysql restart' if needed."
+            continue
+        fi
         service_action "$action" "$service"
     done
     printf 'DFM service group %s complete.\n' "$action"

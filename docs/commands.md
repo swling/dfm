@@ -12,11 +12,13 @@ fp 是 frankenphp 的别名，db 是 mysql 的别名。
 
 ## 服务操作
 
-  - start / stop / restart / reload 作用于 frankenphp 与 mysql 两个服务。
+  - start / stop / restart 作用于 frankenphp 与 mysql 两个服务；reload 只对 frankenphp 有效。
+  - Oracle MySQL 的 mysql.service 没有 ExecReload，不能执行 systemctl reload；需要让数据库重新加载时使用 `dfm mysql restart`。
+  - `dfm reload` 会跳过 mysql 并打印告警，不会因 mysql 报错而中断；显式执行 `dfm mysql reload` 或 `dfm db reload` 会直接报错并提示改用 restart。
   - 启动或重启 frankenphp 前，会先停止 systemd 单元并结束残留的 frankenphp 进程，避免旧实例占用 80/443 端口；一台机器只保留一个 frankenphp 实例。
   - status 只显示两项服务的 active / inactive 状态。
   - 单项命令只对指定服务操作；reload frankenphp 前会先校验 Caddyfile。
-  - 所有服务操作前执行 systemctl daemon-reload，避免单元文件升级后的警告。
+  - 所有实际执行的服务操作前都会执行 systemctl daemon-reload，避免单元文件升级后的警告。
 
 ## 创建站点
 
