@@ -187,7 +187,7 @@ finish_frankenphp_upgrade() {
     printf '%s\n' "$branch" > "$PHP_VERSION_STATE"
 
     systemctl daemon-reload
-    /usr/bin/frankenphp validate --config "${FRANKENPHP_CONFIG_DIR}/Caddyfile" ||
+    validate_caddyfile ||
         fail "Caddyfile validation failed; check ${FRANKENPHP_CONFIG_DIR}/Caddyfile."
     stop_other_frankenphp
     systemctl start frankenphp || fail "FrankenPHP failed to start."

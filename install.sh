@@ -559,7 +559,7 @@ install_management_commands() {
 }
 
 start_and_verify_services() {
-    /usr/bin/frankenphp validate --config "${FRANKENPHP_CONFIG_DIR}/Caddyfile" ||
+    validate_caddyfile ||
         fail "FrankenPHP rejected the generated Caddyfile."
     systemctl daemon-reload
     stop_other_frankenphp

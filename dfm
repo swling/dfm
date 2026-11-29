@@ -103,7 +103,7 @@ valid_domain() {
 
 validate_config() {
     printf 'Validating Caddyfile...\n'
-    /usr/bin/frankenphp validate --config "$CADDYFILE"
+    validate_caddyfile "$CADDYFILE"
 }
 
 reload_frankenphp() {

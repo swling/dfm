@@ -216,3 +216,24 @@ stop_other_frankenphp() {
 
     fail "The FrankenPHP admin endpoint (${admin_url}) is still responding after POST /stop. Check which process holds the endpoint or ports 80/443 (for example with ss -ltnp) and stop it before continuing."
 }
+
+# Validate the Caddyfile and restore log ownership afterwards.
+# validate runs as root and opens every configured log writer; if a log file
+# does not exist yet, Caddy creates it root-owned 0600, which the unprivileged
+# frankenphp service then cannot write. Fixing this after validation (also on
+# failure, since writers may already have been created) keeps both the root-run
+# validator and the service user able to use the same log files.
+validate_caddyfile() {
+    local config=${1:-${FRANKENPHP_CONFIG_DIR}/Caddyfile}
+    local log_dir=${FRANKENPHP_LOG_DIR:-/var/log/frankenphp}
+    local status=0
+
+    /usr/bin/frankenphp validate --config "$config" || status=$?
+
+    if [[ -d "$log_dir" ]]; then
+        chown frankenphp:frankenphp "$log_dir" 2>/dev/null || true
+        find "$log_dir" -maxdepth 1 -type f -exec chown frankenphp:frankenphp {} + 2>/dev/null || true
+    fi
+
+    return "$status"
+}

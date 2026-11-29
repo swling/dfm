@@ -70,6 +70,11 @@ Oracle MySQL 仅 amd64、FrankenPHP 为 amd64 与 arm64，
   /usr/bin/frankenphp validate --config /etc/frankenphp/Caddyfile
   curl -I http://127.0.0.1/
 
+  手动执行 validate 时若以 root 身份且日志目录里没有对应文件，
+  Caddy 会创建 root 所属的日志文件，服务用户随后无法写入；
+  安装与升级脚本已在校验后自动修正属主，手动校验后可执行
+  chown -R frankenphp:frankenphp /var/log/frankenphp 保持一致。
+
   新站点的证书在浏览器首次访问 https 域名时由 Caddy 自动签发；
   可用 $FRANKENPHP_LOG_DIR/caddy.log 查看 ACME 过程。
 
