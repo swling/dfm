@@ -80,7 +80,8 @@ Oracle MySQL 仅 amd64、FrankenPHP 为 amd64 与 arm64，
 
   - 站点文件写在 /etc/frankenphp/Caddyfile.d/，dfm 新建时按主域名命名，可手工把多个域名写进同一文件；list / del 按文件名管理，cert 只做全局 reload 并列出证书，不使用 sites-enabled。
   - 仅首次安装按 conf/Caddyfile 生成主配置；之后重装一律保留已有主配置。
-  - 重装时 default.caddyfile 一律保留，只有文件不存在时才按 conf/default-site.caddyfile 生成。
+  - 重装时 default.caddyfile 一律保留；缺失时只有主配置也重新生成才按
+    conf/default-site.caddyfile 补建，主配置被保留时不补建，避免两个 http:// catch-all 冲突。
   - 默认站点只监听 HTTP；域名站点默认启用 HTTPS 与 HTTP 到 HTTPS 跳转，
     添加站点时选择仅 HTTP 或运行 dfm vhost add-http 时只监听 80 端口。
   - php_server 已内置 try_files 与 PATH_INFO 处理，常见 PHP 程序无需额外路由规则。

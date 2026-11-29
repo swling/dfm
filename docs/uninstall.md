@@ -31,7 +31,7 @@
     cache-static.caddyfile
     DFM 管理的 /etc/apt/sources.list.d/static-php*.list 与对应密钥
     static-php 源文件的 *.dfm.orig 备份（还原后删除）
-    /etc/dfm/php-version、/etc/dfm/frankenphp-version
+    /etc/dfm/php-version、/etc/dfm/frankenphp-version、/etc/dfm/caddyfile.installed
 
   all 额外删除
     /usr/local/bin/dfm、/usr/bin/dfm、/usr/local/bin/dfm-common.sh
@@ -66,4 +66,4 @@
   - Caddy 证书数据仍在 /var/lib/frankenphp/caddy：重装并恢复相同域名后，
     证书可继续使用；若要彻底清除证书，需自行处理该目录。
   - default.caddyfile 与自定义站点配置重装时都不会被覆盖；
-    只有默认站点文件缺失时才按模板生成。
+    只有主配置重新生成且默认站点缺失时才按模板补建。

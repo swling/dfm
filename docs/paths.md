@@ -79,7 +79,8 @@
 │   │
 │   ├── dfm/                              # [DFM] 内部状态目录
 │   │   ├── php-version                   # 安装时选择的 PHP 分支
-│   │   └── frankenphp-version            # 已安装 FrankenPHP 的 apt 版本
+│   │   ├── frankenphp-version            # 已安装 FrankenPHP 的 apt 版本
+│   │   └── caddyfile.installed           # [DFM] 主配置初始化标记
 │   │
 │   └── logrotate.d/                      # 软件包自带日志轮转
 │       └── mysql                         # MySQL 日志轮转（如有）

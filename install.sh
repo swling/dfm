@@ -485,6 +485,7 @@ prepare_web_layout() {
 
 configure_frankenphp() {
     local caddyfile caddyfile_tmp logging_tmp default_site default_site_tmp email_line
+    local regenerate_caddyfile
 
     install -d -m 0755 "$FRANKENPHP_CONFIG_DIR" "$FRANKENPHP_SITE_DIR"
     install -d -o frankenphp -g frankenphp -m 0750 "$DFM_CADDY_DATA_DIR"
@@ -503,9 +504,17 @@ ProtectHome=false
 EOF
     chmod 0644 "$FRANKENPHP_DROPIN"
 
+    # Probe once: the else branch below creates the marker, so a second probe
+    # would report "keep existing" and wrongly suppress the default site setup.
+    if caddyfile_will_be_regenerated; then
+        regenerate_caddyfile=1
+    else
+        regenerate_caddyfile=0
+    fi
+
     caddyfile="${FRANKENPHP_CONFIG_DIR}/Caddyfile"
     caddyfile_installed="${STATE_DIR}/caddyfile.installed"
-    if ! caddyfile_will_be_regenerated; then
+    if (( ! regenerate_caddyfile )); then
         info "Keeping existing Caddyfile: ${caddyfile}"
     else
         email_line=
@@ -528,12 +537,14 @@ EOF
     default_site="${FRANKENPHP_SITE_DIR}/default.caddyfile"
     if [[ -e "$default_site" || -L "$default_site" ]]; then
         info "Keeping existing default site config: ${default_site}"
-    else
+    elif (( regenerate_caddyfile )); then
         default_site_tmp="$(mktemp "${default_site}.XXXXXX")"
         sed "s#@DEFAULT_WEB_ROOT@#${DEFAULT_WEB_ROOT}#g" \
             "$SCRIPT_DIR/conf/default-site.caddyfile" > "$default_site_tmp"
         chmod 0644 "$default_site_tmp"
         mv "$default_site_tmp" "$default_site"
+    else
+        warn "Kept existing Caddyfile; skipping default site to avoid a duplicate http:// catch-all."
     fi
 
     if [[ ! -e "$FRANKENPHP_CACHE_CONF" && ! -L "$FRANKENPHP_CACHE_CONF" ]]; then

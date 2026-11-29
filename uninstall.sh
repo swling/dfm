@@ -193,7 +193,7 @@ plan_frankenphp() {
         "systemd 覆盖配置: ${FRANKENPHP_DROPIN_DIR}/10-dfm.conf"
         "cache-static.caddyfile"
         "APT 仓库与密钥: /etc/apt/sources.list.d/static-php*.list、/etc/apt/keyrings/static-php*.asc（源文件有 .dfm.orig 时还原原内容）"
-        "状态文件: ${STATE_DIR}/php-version、${STATE_DIR}/frankenphp-version"
+        "状态文件: ${STATE_DIR}/php-version、${STATE_DIR}/frankenphp-version、${STATE_DIR}/caddyfile.installed"
     )
 }
 
@@ -351,7 +351,8 @@ run_frankenphp() {
     remove_files "${FRANKENPHP_DIR}/cache-static.caddyfile"
 
     step "删除状态文件与 FrankenPHP APT 仓库"
-    remove_files "${STATE_DIR}/php-version" "${STATE_DIR}/frankenphp-version"
+    remove_files "${STATE_DIR}/php-version" "${STATE_DIR}/frankenphp-version" \
+        "${STATE_DIR}/caddyfile.installed"
     remove_frankenphp_repository
 
     warn "站点配置、证书数据 ${CADDY_DATA} 与日志 ${FRANKENPHP_LOG_DIR} 均未处理。"

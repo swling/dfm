@@ -84,7 +84,7 @@ MySQL 的安装、数据目录迁移和选版逻辑保持不变。
   - /etc/frankenphp 与 Caddyfile.d 目录按 0755 创建。
   - /etc/frankenphp/Caddyfile：仅首次安装按 conf/Caddyfile 生成并写入安装时输入的 ACME 账户邮箱，同时创建标记 /etc/dfm/caddyfile.installed；之后重装一律保留，不再询问或改写邮箱。它只是 CA 的账户联系方式，不能依赖它收到证书到期提醒。
   - /etc/frankenphp/logging.caddyfile：与主配置同时首次部署，之后重装保留；主配置 import 引入。
-  - /etc/frankenphp/Caddyfile.d/default.caddyfile：缺失时按 conf/default-site.caddyfile 生成 HTTP 默认站点。
+  - /etc/frankenphp/Caddyfile.d/default.caddyfile：已有文件一律保留；仅当主配置重新生成且本文件缺失时，才按 conf/default-site.caddyfile 补建 HTTP 默认站点。主配置被保留时即使本文件缺失也不补建，避免与旧主配置里的 http:// catch-all 冲突。
   - /etc/frankenphp/cache-static.caddyfile：缺失时按模板复制。
   - 主配置通过 import Caddyfile.d/*.caddyfile 加载站点块。
 
@@ -92,7 +92,7 @@ MySQL 的安装、数据目录迁移和选版逻辑保持不变。
 
   - /etc/dfm.conf：由源码 dfm.conf 覆盖写入。
   - /etc/dfm/php-version、frankenphp-version：记录已装版本。
-  - /etc/dfm/caddyfile.installed：主配置首次生成标记。
+  - /etc/dfm/caddyfile.installed：配置初始化标记。存在即表示主配置与默认站点按当前体系已就位，重装时保留主配置且不补建缺失的默认站点。
   - /usr/local/bin/dfm-common.sh 与 /usr/local/bin/dfm：安装命令实体（0755）；/usr/bin/dfm 为指向后者的软链。
 
   不安装 nginx、php-fpm 或 acme.sh，也不修改 /etc/php-zts/php.ini；TLS 由 Caddy 自动 HTTPS 处理。

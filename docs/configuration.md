@@ -134,9 +134,10 @@ Caddyfile 时询问，无交互终端或已有主配置时不写入新值。
                  是否申请证书以地址行中该域名的 http:// 前缀为准。
                  要让域名申请证书，手工去掉该地址的前缀，再用 dfm vhost cert
                  触发 reload 并列出已签发证书。该命令不改写任何配置。
-  默认站点       只有 default.caddyfile 不存在时才按 conf/default-site.caddyfile 渲染；
-                 已有文件（含软链）重装时一律保留，WEB_ROOT 的变化
-                 不会应用到已有默认站点。默认模板只提供 HTTP。
+  默认站点       已有 default.caddyfile（含软链）重装时一律保留，WEB_ROOT 的变化
+                 不会应用到已有默认站点。缺失时只有主配置也重新生成才按
+                 conf/default-site.caddyfile 补建；主配置被保留时不补建，
+                 避免与旧主配置里的 http:// catch-all 冲突。默认模板只提供 HTTP。
   静态缓存       conf/cache-static.caddyfile 部署到 /etc/frankenphp/cache-static.caddyfile，
                  由每个站点自行 import；已有文件不覆盖。
   隐藏文件       站点块用 @dotfiles path_regexp 匹配并 respond 404。
