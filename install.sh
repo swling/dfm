@@ -487,7 +487,7 @@ configure_frankenphp() {
     local caddyfile caddyfile_tmp logging_tmp default_site default_site_tmp email_line
 
     install -d -m 0755 "$FRANKENPHP_CONFIG_DIR" "$FRANKENPHP_SITE_DIR"
-    install -d -o frankenphp -g frankenphp -m 0750 "$FRANKENPHP_CADDY_DATA"
+    install -d -o frankenphp -g frankenphp -m 0750 "$DFM_CADDY_DATA_DIR"
     if [[ -d "$FRANKENPHP_LOG_DIR" ]]; then
         chown frankenphp:frankenphp "$FRANKENPHP_LOG_DIR"
     else
