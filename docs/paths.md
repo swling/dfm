@@ -128,7 +128,7 @@
 │
 ├── home/                                 # 用户业务数据
 │   │
-│   └── wwwroot/                          # [自定义] 网站根目录，属主 www:www
+│   └── wwwroot/                          # [自定义] 网站根目录，属主 frankenphp:frankenphp
 │       ├── default/                      # [DFM] 默认站点
 │       ├── example.com/                  # 站点 A
 │       └── example.net/                  # 站点 B

@@ -196,7 +196,6 @@ plan_all_extra() {
         "管理命令: /usr/local/bin/dfm, /usr/bin/dfm"
         "共享函数库: /usr/local/bin/dfm-common.sh"
         "用户配置与状态: ${SYSTEM_CONFIG}, ${STATE_DIR}"
-        "www 用户/组"
     )
 }
 
@@ -362,18 +361,6 @@ run_all_extra() {
     remove_files "$SYSTEM_CONFIG"
     if [[ -d "$STATE_DIR" && ! -L "$STATE_DIR" ]]; then
         rm -rf -- "$STATE_DIR" && print_success "  - 已删除: $STATE_DIR"
-    fi
-
-    print_step "处理 www 用户/组"
-    if getent passwd www >/dev/null 2>&1; then
-        if userdel www >/dev/null 2>&1; then
-            print_info "已删除用户 www（网站文件 ${WEB_ROOT} 保留，其属主将显示为原 UID）"
-        else
-            print_warning "删除用户 www 失败（可能被占用），已保留。"
-        fi
-    fi
-    if getent group www >/dev/null 2>&1; then
-        groupdel www >/dev/null 2>&1 || print_warning "删除组 www 失败，已保留。"
     fi
 }
 

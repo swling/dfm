@@ -69,8 +69,9 @@ MySQL 的安装、数据目录迁移和选版逻辑保持不变。
 
   用户、组与目录权限
 
-  - 创建系统组 www 与系统用户 www（home /home/wwwroot、shell /usr/sbin/nologin），并把 frankenphp 加入 www 组。
-  - WEB_ROOT 与其下的 default 目录：缺失时创建，设为 www:www、0775；已存在则只提示，不改动。
+  - 不创建 www 用户/组；网站目录直接以服务用户 frankenphp:frankenphp 为属主，无需通过附加组间接授权。
+  - WEB_ROOT 与其下的 default 目录：缺失时创建，设为 frankenphp:frankenphp、0775；已存在则只提示，不改动。
+  - 旧版本遗留的 www:www 目录不会自动改写；迁移时需自行 chown -R frankenphp:frankenphp <目录>。
   - /var/lib/frankenphp/caddy：设为 frankenphp:frankenphp、0750，存放 Caddy 自动证书。
   - /var/log/frankenphp：已存在时改属主为 frankenphp:frankenphp，缺失时按 frankenphp:frankenphp、0755 创建。
 

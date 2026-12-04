@@ -197,7 +197,7 @@ create_vhost_config() {
 
     if [[ ! -d "$webroot" ]]; then
         mkdir -p "$webroot"
-        chown www:www "$webroot"
+        chown frankenphp:frankenphp "$webroot"
         chmod 0775 "$webroot"
     fi
 

@@ -58,7 +58,7 @@ Oracle MySQL 仅 amd64、FrankenPHP 为 amd64 与 arm64，
   3. 选择 PHP 分支与 MySQL 版本，必要时输入 ACME 邮箱，确认后写入两个最终 APT 源。
   4. 安装 frankenphp、php-zts 基础扩展与指定版本的 mysql-server。
   5. 迁移 MySQL 数据目录（若使用自定义目录），处理 AppArmor 规则与软链。
-  6. 创建 www 用户/组，并把 frankenphp 服务用户加入 www 组。
+  6. 网站根目录缺失时按 frankenphp:frankenphp、0775 创建；已存在则保留原样。
   7. 创建 /etc/frankenphp 布局，渲染 Caddyfile 与默认站点。
   8. 写入 systemd 覆盖配置，安装 dfm 命令与共享函数库（addons 已内置）。
   9. 校验 Caddyfile，启动并重启 frankenphp，检查 frankenphp 与 mysql 状态。

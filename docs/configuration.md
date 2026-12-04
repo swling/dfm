@@ -155,8 +155,10 @@ Caddyfile 时询问，无交互终端或已有主配置时不写入新值。
 ## 服务用户与权限
 
   - FrankenPHP 包以 frankenphp:frankenphp 运行 systemd 服务。
-  - 安装器创建 www 用户/组，新建的网站目录属主为 www:www、权限 0775，
-    并把 frankenphp 加入 www 组，使其可读取和写入网站文件；已有目录不改动属主。
+  - 安装器不再创建 www 用户/组；新建的网站目录属主为 frankenphp:frankenphp、
+    权限 0775，服务用户可直接读写；已有目录不改动属主。
+  - 从旧版本迁移时，原来 www:www 的站点目录需自行执行
+    chown -R frankenphp:frankenphp <目录>，否则服务用户可能无法写入。
   - 包自带单元设置 ProtectHome=true，会让 /home 下的站点目录不可访问；
     DFM 写入 /etc/systemd/system/frankenphp.service.d/10-dfm.conf 改为
     ProtectHome=false。

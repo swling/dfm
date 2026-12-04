@@ -315,27 +315,12 @@ EOF
     fi
 }
 
-ensure_web_user() {
-    if ! getent group www >/dev/null; then
-        groupadd --system www
-    fi
-    if ! getent passwd www >/dev/null; then
-        useradd --system --gid www --home-dir /home/wwwroot --no-create-home \
-            --shell /usr/sbin/nologin www
-    fi
-    if getent passwd frankenphp >/dev/null &&
-       ! id -nG frankenphp | tr ' ' '\n' | grep -Fxq www; then
-        usermod -aG www frankenphp
-        print_success "  - Added frankenphp to the www group."
-    fi
-}
-
 prepare_web_layout() {
     local webroot
     for webroot in "$WEB_ROOT" "$DEFAULT_WEB_ROOT"; do
         if [[ ! -d "$webroot" ]]; then
             mkdir -p "$webroot"
-            chown www:www "$webroot"
+            chown frankenphp:frankenphp "$webroot"
             chmod 0775 "$webroot"
         else
             print_info "Using existing web root: ${webroot}"
@@ -456,7 +441,6 @@ main() {
     install_packages
     clear_mysql_data_if_confirmed
     configure_mysql_data_directory
-    ensure_web_user
     configure_frankenphp
     install_management_commands
     start_and_verify_services

@@ -36,10 +36,10 @@
   all 额外删除
     /usr/local/bin/dfm、/usr/bin/dfm、/usr/local/bin/dfm-common.sh
     /etc/dfm.conf 与 /etc/dfm/
-    www 用户/组
 
 注：APT 源文件若存在 .dfm.orig，卸载时先还原原文件再删除备份；
 没有备份时才直接删除当前源文件。
+旧版本遗留的 www 用户/组不在卸载范围内，如确认无人使用请自行清理。
 
 ## 将保留（仅警告，不处理）
 

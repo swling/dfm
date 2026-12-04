@@ -32,7 +32,7 @@ fp 是 frankenphp 的别名，db 是 mysql 的别名。
 
   1. 主域名（通配符域名需自行配置 DNS 挑战，向导不接受）。
   2. 附加域名，多个名称用空格分隔，写入同一个站点地址行。
-  3. 网站根目录，默认 WEB_ROOT/<域名>；不存在时创建并设为 www:www、0775。
+  3. 网站根目录，默认 WEB_ROOT/<域名>；不存在时创建并设为 frankenphp:frankenphp、0775。
   4. 是否启用 HTTPS 并自动申请证书？[Y/n]：回车或 Y 为 HTTPS，n 为仅 HTTP。
   5. 是否开启访问日志；开启时写入 /var/log/frankenphp/<域名>.log。
 
